@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { C, DISP, btn, ghostBtn, input, label, linkBtn, note } from "../theme";
 import { fmtMin, isValidKey } from "../lib/dates";
 import { SubjectPicker } from "./Subjects";
@@ -31,6 +31,28 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
     if (details) setDraft({ ...draft, mood: draft.mood === v ? undefined : v });
     else save({ mood: v });
   };
+  // keyboard: 1–5 rate (and save), Enter saves without a rating
+  const keyRef = useRef();
+  keyRef.current = { tapMood, save, suspect: draft.suspect, details };
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const tag = (e.target?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button") return;
+      const k = keyRef.current;
+      if (k.suspect) return;
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= 5) {
+        e.preventDefault();
+        k.tapMood(n);
+      } else if (e.key === "Enter" && !k.details) {
+        e.preventDefault();
+        k.save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   return (
     <div id="draft" style={{ padding: "18px 20px", borderBottom: `2px solid ${C.ink}`, background: C.paperDeep, borderLeft: `8px solid ${subj?.color || C.ink}` }}>
