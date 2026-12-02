@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { loadState, saveState } from "./storage";
-import { C, DISP, MONO, h2, input, label, linkBtn } from "./theme";
+import { C, DISP, MONO, h2, input, label, linkBtn, note } from "./theme";
 import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
-import { isVerified, records, summarize } from "./lib/insights";
+import { isVerified, records } from "./lib/insights";
 import { buildBank, download, statementMarkdown } from "./lib/statement";
 import { PLOT_PRICE_MIN } from "./lib/world";
 import { makeBackup, mergeBackup } from "./lib/backup";
+import { subjectIndex, subjectTotals, subjectsFrom, withSubjects } from "./lib/subjects";
+import SubjectSettings from "./components/SubjectSettings";
 import DraftForm from "./components/DraftForm";
 import BackupPanel from "./components/BackupPanel";
 import TodayPage from "./pages/TodayPage";
@@ -30,11 +32,14 @@ function parseHash() {
 }
 
 // Entries saved while the date field was blank lost their day; recover it from the start time when possible.
+// Entries from before subjects existed get one inferred from their topic.
 function repairEntries(list) {
   if (!Array.isArray(list)) return [];
-  return list
-    .filter((e) => e && typeof e === "object")
-    .map((e) => (!isValidKey(e.date) && Number.isFinite(e.startedAt) ? { ...e, date: dayKey(e.startedAt) } : e));
+  return withSubjects(
+    list
+      .filter((e) => e && typeof e === "object")
+      .map((e) => (!isValidKey(e.date) && Number.isFinite(e.startedAt) ? { ...e, date: dayKey(e.startedAt) } : e))
+  );
 }
 
 export default function WorkLedger() {
@@ -45,17 +50,22 @@ export default function WorkLedger() {
   const [tick, setTick] = useState(0);
   const [draft, setDraft] = useState(null);
   const [projectField, setProjectField] = useState("");
+  const [subjectField, setSubjectField] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [world, setWorld] = useState([]);
   const [route, setRoute] = useState(parseHash);
   const first = useRef(true);
+  const migrated = useRef(false);
 
   useEffect(() => {
     (async () => {
       const s = await loadState();
       if (s) {
-        setEntries(repairEntries(s.entries));
+        const fixed = repairEntries(s.entries);
+        migrated.current = Array.isArray(s.entries) && s.entries.some((e) => e && !e.subject);
+        setEntries(fixed);
+        setSubjectField(s.running?.subject || s.lastSubject || "");
         setSettings({ ...DEFAULT_SETTINGS, ...(s.settings || {}) });
         setRunning(s.running || null);
         setProjectField(s.running?.project || s.lastProject || "");
@@ -69,10 +79,16 @@ export default function WorkLedger() {
     if (!ready) return;
     if (first.current) {
       first.current = false;
-      return;
+      // the first render only echoes what was loaded, unless loading added subjects to old entries
+      if (!migrated.current) return;
     }
-    saveState({ entries, settings, running, lastProject: projectField, world });
-  }, [entries, settings, running, ready, projectField, world]);
+    saveState({ entries, settings, running, lastProject: projectField, lastSubject: subjectField, world });
+  }, [entries, settings, running, ready, projectField, subjectField, world]);
+
+  // restores and imports can bring in entries without a subject
+  useEffect(() => {
+    if (ready && entries.some((e) => !e.subject)) setEntries((list) => withSubjects(list));
+  }, [entries, ready]);
 
   useEffect(() => {
     const i = setInterval(() => setTick((t) => t + 1), running ? 1000 : 30000);
@@ -107,9 +123,15 @@ export default function WorkLedger() {
   const focusDone = running?.mode === "focus" && elapsedSec >= running.targetMin * 60;
   const focusLeft = running?.mode === "focus" ? Math.max(0, running.targetMin * 60 - elapsedSec) : 0;
 
+  const subjects = useMemo(() => subjectsFrom(settings), [settings]);
+  const subjIdx = useMemo(() => subjectIndex(subjects), [subjects]);
+  const subjectName = (id) => subjIdx[id]?.name || "";
+
   useEffect(() => {
-    document.title = running ? `${running.pausedAt ? "❚❚" : "●"} ${clockFmt(elapsedSec)} · ${running.project}` : "Work Ledger";
-  }, [running, elapsedSec]);
+    document.title = running
+      ? `${running.pausedAt ? "❚❚" : "●"} ${clockFmt(elapsedSec)} · ${subjectName(running.subject) || running.project}`
+      : "Work Ledger";
+  }, [running, elapsedSec, subjIdx]);
 
   /* ---------- lifetime numbers ---------- */
   const stats = useMemo(() => {
@@ -137,24 +159,42 @@ export default function WorkLedger() {
     const ws = weekStartKey(today);
     const ms = today.slice(0, 8) + "01";
     return [
-      { id: "day", title: "Today", s: summarize(entries, today, today) },
-      { id: "week", title: "This week", s: summarize(entries, ws, shiftKey(ws, 6)) },
-      { id: "month", title: "This month", s: summarize(entries, ms, today.slice(0, 8) + "31") },
-      { id: "all", title: "All time", s: summarize(entries, "0000-01-01", "9999-12-31") },
+      { id: "day", title: "Today", t: subjectTotals(entries, subjects, today, today) },
+      { id: "week", title: "This week", t: subjectTotals(entries, subjects, ws, shiftKey(ws, 6)) },
+      { id: "month", title: "This month", t: subjectTotals(entries, subjects, ms, today.slice(0, 8) + "31") },
+      { id: "all", title: "All time", t: subjectTotals(entries, subjects) },
     ];
-  }, [entries, today]);
+  }, [entries, subjects, today]);
+  const allTime = frames[3].t;
 
-  const projects = useMemo(() => {
-    const seen = new Map();
-    [...entries].sort((a, b) => b.date.localeCompare(a.date)).forEach((e) => e.project && !seen.has(e.project) && seen.set(e.project, 1));
-    return [...seen.keys()].slice(0, 20);
-  }, [entries]);
+  // recent topics per subject, newest first, for the topic suggestions
+  const topics = useMemo(() => {
+    const out = {};
+    [...entries]
+      .sort((a, b) => b.date.localeCompare(a.date) || (b.startedAt || 0) - (a.startedAt || 0))
+      .forEach((e) => {
+        const t = e.project?.trim();
+        if (!t || t === subjectName(e.subject)) return;
+        const list = (out[e.subject] = out[e.subject] || []);
+        if (list.length < 12 && !list.includes(t)) list.push(t);
+      });
+    return out;
+  }, [entries, subjIdx]);
 
   /* ---------- actions ---------- */
   const inCooldown = Date.now() < cooldownUntil;
   const start = (mode, targetMin = 0) => {
-    if (!projectField.trim() || Date.now() < cooldownUntil || running) return;
-    setRunning({ startedAt: Date.now(), project: projectField.trim(), mode, targetMin, pausedMs: 0, pausedAt: null, pauseCount: 0 });
+    if (!subjIdx[subjectField] || Date.now() < cooldownUntil || running) return;
+    setRunning({
+      startedAt: Date.now(),
+      subject: subjectField,
+      project: projectField.trim() || subjectName(subjectField),
+      mode,
+      targetMin,
+      pausedMs: 0,
+      pausedAt: null,
+      pauseCount: 0,
+    });
   };
   const pause = () => setRunning((r) => (r && !r.pausedAt ? { ...r, pausedAt: Date.now(), pauseCount: r.pauseCount + 1 } : r));
   const resume = () => setRunning((r) => (r && r.pausedAt ? { ...r, pausedMs: r.pausedMs + (Date.now() - r.pausedAt), pausedAt: null } : r));
@@ -167,6 +207,7 @@ export default function WorkLedger() {
       id: uid(),
       date: dayKey(running.startedAt),
       minutes: mins,
+      subject: running.subject || subjectField,
       project: running.project,
       output: "",
       evidence: "",
@@ -187,6 +228,7 @@ export default function WorkLedger() {
       id: uid(),
       date,
       minutes: "60",
+      subject: subjIdx[subjectField] ? subjectField : "",
       project: projectField || "",
       output: "",
       evidence: "",
@@ -203,7 +245,7 @@ export default function WorkLedger() {
     const e = {
       ...draft,
       minutes,
-      project: draft.project.trim(),
+      project: draft.project.trim() || subjectName(draft.subject),
       output: draft.output.trim(),
       evidence: draft.evidence.trim(),
       suspect: false,
@@ -213,7 +255,8 @@ export default function WorkLedger() {
       else e.started = "—";
     }
     setEntries((list) => [...list, e]);
-    setProjectField(e.project);
+    setSubjectField(e.subject);
+    if (draft.manual) setProjectField(draft.project.trim());
     setDraft(null);
   };
   const updateEntry = (id, patch) => setEntries((list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
@@ -234,84 +277,92 @@ export default function WorkLedger() {
 
   if (!ready) return <div style={{ background: C.paper, color: C.inkSoft, fontFamily: MONO, padding: 40 }}>Opening the ledger…</div>;
 
-  const pageProps = { entries, settings, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
+  const pageProps = { entries, settings, subjects, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
 
   return (
     <div style={{ background: C.paper, color: C.ink, fontFamily: MONO, minHeight: "100%", padding: "0 0 48px" }}>
       {/* header */}
       <div style={{ padding: "22px 20px 14px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16 }}>
           <div>
-            <div style={{ fontFamily: DISP, fontSize: 34, fontWeight: 600, letterSpacing: "0.06em", lineHeight: 1 }}>TIMESHEET</div>
+            <div style={{ fontFamily: DISP, fontSize: 34, fontWeight: 600, letterSpacing: "0.06em", lineHeight: 1 }}>WORK LEDGER</div>
             <div style={{ ...label, marginTop: 6 }}>
-              {settings.name || "unsigned"} · {sym}
-              {settings.rate}/hr base
+              {settings.name ? `${settings.name} · ` : ""}study &amp; focus time
               <button onClick={() => setShowSettings((s) => !s)} style={{ ...linkBtn, marginLeft: 10 }}>
-                edit
+                {showSettings ? "close settings" : "settings"}
               </button>
             </div>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <div style={label}>Wallet · spendable</div>
-            <div style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.red, lineHeight: 1 }}>{money(walletMin)}</div>
-            <div style={{ fontSize: 12, color: C.inkSoft }}>
-              lifetime earned {money(stats.payMin)} · {fmtMin(stats.vMin)} banked
+          <div data-testid="lifetime" style={{ display: "flex", gap: 22, textAlign: "right", flexWrap: "wrap" }}>
+            <div>
+              <div style={label}>Total study</div>
+              <div style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.stamp, lineHeight: 1 }}>{fmtMin(allTime.study)}</div>
             </div>
-            {stats.weeklyRun > 0 && (
-              <div style={{ fontSize: 11, color: C.stamp, marginTop: 4 }}>
-                pace: {money(stats.weeklyRun)}/wk → {money(stats.annualMin)}/yr operation
-              </div>
-            )}
+            <div>
+              <div style={label}>Total focus</div>
+              <div style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, lineHeight: 1 }}>{fmtMin(allTime.focus)}</div>
+            </div>
+            <div style={{ alignSelf: "flex-end" }}>
+              <div style={label}>Wallet</div>
+              <div style={{ fontFamily: DISP, fontSize: 20, fontWeight: 600, color: C.red, lineHeight: 1.2 }}>{money(walletMin)}</div>
+            </div>
           </div>
         </div>
 
         {showSettings && (
-          <div style={{ display: "flex", gap: 16, marginTop: 16, flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 160px" }}>
-              <div style={label}>Name on statement</div>
-              <input style={input} value={settings.name} placeholder="your name" onChange={(e) => setSettings({ ...settings, name: e.target.value })} />
+          <div style={{ marginTop: 16, border: `1.5px solid ${C.ink}`, background: C.card, padding: "14px 16px" }}>
+            <SubjectSettings subjects={subjects} entries={entries} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
+            <div style={{ ...label, color: C.ink, marginTop: 20 }}>Goals &amp; wallet</div>
+            <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
+              <div style={{ flex: "1 1 160px" }}>
+                <div style={label}>Your name</div>
+                <input style={input} value={settings.name} placeholder="your name" onChange={(e) => setSettings({ ...settings, name: e.target.value })} />
+              </div>
+              <div style={{ width: 120 }}>
+                <div style={label}>Daily goal · h</div>
+                <input
+                  style={input}
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={settings.dailyGoal}
+                  onChange={(e) => setSettings({ ...settings, dailyGoal: Math.max(0, Number(e.target.value) || 0) })}
+                />
+              </div>
+              <div style={{ width: 120 }}>
+                <div style={label}>Weekly goal · h</div>
+                <input
+                  style={input}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={settings.weeklyGoal}
+                  onChange={(e) => setSettings({ ...settings, weeklyGoal: Math.max(0, Number(e.target.value) || 0) })}
+                />
+              </div>
+              <div style={{ width: 110 }}>
+                <div style={label}>Wallet rate / hr</div>
+                <input style={input} type="number" value={settings.rate} onChange={(e) => setSettings({ ...settings, rate: Number(e.target.value) || 0 })} />
+              </div>
+              <div style={{ width: 110 }}>
+                <div style={label}>Currency</div>
+                <select style={input} value={settings.currency} onChange={(e) => setSettings({ ...settings, currency: e.target.value })}>
+                  {Object.keys(CURRENCIES).map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div style={{ width: 110 }}>
-              <div style={label}>Base rate / hr</div>
-              <input style={input} type="number" value={settings.rate} onChange={(e) => setSettings({ ...settings, rate: Number(e.target.value) || 0 })} />
-            </div>
-            <div style={{ width: 110 }}>
-              <div style={label}>Currency</div>
-              <select style={input} value={settings.currency} onChange={(e) => setSettings({ ...settings, currency: e.target.value })}>
-                {Object.keys(CURRENCIES).map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={{ width: 120 }}>
-              <div style={label}>Daily goal · h</div>
-              <input
-                style={input}
-                type="number"
-                min="0"
-                step="0.5"
-                value={settings.dailyGoal}
-                onChange={(e) => setSettings({ ...settings, dailyGoal: Math.max(0, Number(e.target.value) || 0) })}
-              />
-            </div>
-            <div style={{ width: 120 }}>
-              <div style={label}>Weekly goal · h</div>
-              <input
-                style={input}
-                type="number"
-                min="0"
-                step="1"
-                value={settings.weeklyGoal}
-                onChange={(e) => setSettings({ ...settings, weeklyGoal: Math.max(0, Number(e.target.value) || 0) })}
-              />
+            <div style={{ ...note, marginTop: 8 }}>
+              The wallet is play money for the World page: each verified hour earns the rate above. Goals count all focus time.
             </div>
           </div>
         )}
 
         {/* time frames at a glance */}
-        <div data-testid="frames" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: 0, marginTop: 16, border: `1.5px solid ${C.ink}` }}>
+        <div data-testid="frames" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 0, marginTop: 16, border: `1.5px solid ${C.ink}` }}>
           {frames.map((f, i) => (
             <button
               key={f.id}
@@ -328,8 +379,8 @@ export default function WorkLedger() {
               }}
             >
               <div style={label}>{f.title}</div>
-              <div style={{ fontFamily: DISP, fontSize: 20, fontWeight: 600 }}>{fmtMin(f.s.min)}</div>
-              <div style={{ fontSize: 10, color: f.s.focusMin ? C.gold : C.inkSoft }}>{fmtMin(f.s.focusMin)} focus</div>
+              <div style={{ fontFamily: DISP, fontSize: 20, fontWeight: 600, color: C.stamp }}>{fmtMin(f.t.study)} study</div>
+              <div style={{ fontSize: 11, color: C.inkSoft }}>{fmtMin(f.t.focus)} focus in total</div>
             </button>
           ))}
         </div>
@@ -385,12 +436,12 @@ export default function WorkLedger() {
               whiteSpace: "nowrap",
             }}
           >
-            {running.pausedAt ? "❚❚ paused" : "● on the clock"} · {Math.floor(elapsedSec / 60)} min · {running.project}
+            {running.pausedAt ? "❚❚ paused" : "● focusing"} · {Math.floor(elapsedSec / 60)} min · {subjectName(running.subject) || running.project}
           </a>
         )}
       </nav>
 
-      {draft && <DraftForm key={draft.id} draft={draft} setDraft={setDraft} onCommit={commit} money={money} />}
+      {draft && <DraftForm key={draft.id} draft={draft} setDraft={setDraft} onCommit={commit} money={money} subjects={subjects} />}
 
       {route.page === "today" && (
         <TodayPage
@@ -402,7 +453,9 @@ export default function WorkLedger() {
           focusLeft={focusLeft}
           projectField={projectField}
           setProjectField={setProjectField}
-          projects={projects}
+          subjectField={subjectField}
+          setSubjectField={setSubjectField}
+          topics={topics}
           start={start}
           pause={pause}
           resume={resume}

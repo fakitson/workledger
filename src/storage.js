@@ -1,6 +1,7 @@
 // Storage backend for the work ledger.
 //
-// State shape: { entries: [], settings: {}, running: {}|null, lastProject: "", world: [] }
+// State shape: { entries: [], settings: {}, running: {}|null, lastProject: "", lastSubject: "", world: [] }
+// Each entry: { id, date, minutes, subject, project (free-text topic), output, evidence, mode, mult, ... }
 //
 // localStorage is the synchronous write-through cache — every save lands there
 // immediately, so a refresh or closed tab never loses data. When Supabase is
@@ -68,6 +69,7 @@ function rowToState(row) {
     settings: userSettings,
     running: _runtime?.running ?? null,
     lastProject: _runtime?.lastProject ?? "",
+    lastSubject: _runtime?.lastSubject ?? "",
     world: row.world || [],
     savedAt: _runtime?.savedAt ?? 0,
   };
@@ -82,6 +84,7 @@ function stateToRow(state, userId) {
       _runtime: {
         running: state.running ?? null,
         lastProject: state.lastProject ?? "",
+        lastSubject: state.lastSubject ?? "",
         savedAt: state.savedAt ?? Date.now(),
       },
     },

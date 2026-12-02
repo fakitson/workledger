@@ -4,11 +4,13 @@ import { addDays, dayKey, fmtDay, fmtDayLong, fmtMin, fmtMonthShort, hrs, isVali
 import { isVerified, summarize } from "../lib/insights";
 import { buildBank } from "../lib/statement";
 import EntryList from "../components/EntryList";
+import { subjectIndex, subjectOf } from "../lib/subjects";
 
 const WEEKS = 26;
 const level = (m) => (m === 0 ? 0 : m < 60 ? 1 : m < 150 ? 2 : m < 300 ? 3 : 4);
 
-export default function LedgerPage({ entries, money, route, go, onSave, onDelete, onLogOn, onExport, backup }) {
+export default function LedgerPage({ entries, subjects, money, route, go, onSave, onDelete, onLogOn, onExport, backup }) {
+  const idx = subjectIndex(subjects);
   const [openWeeks, setOpenWeeks] = useState({});
   const selDay = isValidKey(route.a) ? route.a : null;
   const detailRef = useRef(null);
@@ -57,7 +59,7 @@ export default function LedgerPage({ entries, money, route, go, onSave, onDelete
           <div style={{ ...card, borderColor: C.red }}>
             <div style={{ ...label, color: C.red }}>Needs a date · {undated.length}</div>
             <div style={{ ...note, margin: "4px 0 8px" }}>These entries lost their date and can't be counted anywhere. Open each one and pick the day.</div>
-            <EntryList list={undated} money={money} onSave={onSave} onDelete={onDelete} />
+            <EntryList list={undated} subjects={subjects} money={money} onSave={onSave} onDelete={onDelete} />
           </div>
         </div>
       )}
@@ -133,7 +135,7 @@ export default function LedgerPage({ entries, money, route, go, onSave, onDelete
                 ? `${fmtMin(daySum.min)} worked · ${fmtMin(daySum.focusMin)} focus · ${fmtMin(daySum.vMin)} verified · ${money(daySum.payMin)} earned`
                 : "Nothing logged."}
             </div>
-            <EntryList list={daySum.list} money={money} onSave={onSave} onDelete={onDelete} emptyText="Nothing filed for this day." />
+            <EntryList list={daySum.list} subjects={subjects} money={money} onSave={onSave} onDelete={onDelete} emptyText="Nothing filed for this day." />
             <button style={{ ...ghostBtn(), marginTop: 12, padding: "7px 14px" }} onClick={() => onLogOn(selDay)}>
               + Log a block on this day
             </button>
@@ -192,7 +194,8 @@ export default function LedgerPage({ entries, money, route, go, onSave, onDelete
                               <div key={e.id} style={{ display: "flex", gap: 10, fontSize: 11, color: C.inkSoft, padding: "2px 0 2px 12px" }}>
                                 <span style={{ minWidth: 56 }}>{fmtMin(e.minutes)}</span>
                                 <span style={{ flex: 1, overflowWrap: "anywhere" }}>
-                                  <b style={{ color: C.ink }}>{e.project}</b> — {e.output}
+                                  <span style={{ color: subjectOf(idx, e).color, fontWeight: 600 }}>{subjectOf(idx, e).name}</span>
+                                  {e.project && e.project !== subjectOf(idx, e).name && <b style={{ color: C.ink }}> · {e.project}</b>} — {e.output}
                                   {e.mult === 1.5 && <span style={{ color: C.gold }}> · 1.5×</span>}
                                   {e.mult === 0.5 && <span style={{ color: C.red }}> · 0.5×</span>}
                                   {!isVerified(e) && <span style={{ color: C.red }}> · unverified</span>}
