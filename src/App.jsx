@@ -84,6 +84,24 @@ export default function WorkLedger() {
   const [world, setWorld] = useState([]);
   const [route, setRoute] = useState(parseHash);
   const [authError, setAuthError] = useState(AUTH_ERROR);
+  const [breakUntil, setBreakUntilRaw] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem("wl:break")) || null;
+      return v && v > Date.now() ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const setBreakUntil = (v) => {
+    if (v) {
+      primeAudio();
+      askToNotify();
+    }
+    setBreakUntilRaw(v);
+    try {
+      v ? localStorage.setItem("wl:break", String(v)) : localStorage.removeItem("wl:break");
+    } catch {}
+  };
   const [account, setAccount] = useState(null);
   const [toast, setToast] = useState(null);
   const [theme, setTheme] = useState(readTheme);
@@ -145,9 +163,9 @@ export default function WorkLedger() {
   }, [entries, ready, settings.subjects]);
 
   useEffect(() => {
-    const i = setInterval(() => setTick((t) => t + 1), running ? 1000 : 30000);
+    const i = setInterval(() => setTick((t) => t + 1), running || breakUntil ? 1000 : 30000);
     return () => clearInterval(i);
-  }, [running]);
+  }, [running, breakUntil]);
 
   const refreshAccount = () => getAccount().then(setAccount, () => setAccount(null));
   useEffect(() => {
@@ -279,6 +297,21 @@ export default function WorkLedger() {
     const t = setTimeout(fire, leftMs);
     return () => clearTimeout(t);
   }, [sprintKey]);
+  // break over: chime, buzz, notify
+  useEffect(() => {
+    if (!breakUntil) return;
+    const left = breakUntil - Date.now();
+    const t = setTimeout(() => {
+      chime();
+      buzz();
+      notify("Break's over ☕", "Pick a subject and start the next block.");
+      setBreakUntil(null);
+    }, Math.max(0, left));
+    return () => clearTimeout(t);
+  }, [breakUntil]);
+  useEffect(() => {
+    if (running && breakUntil) setBreakUntil(null);
+  }, [!!running]);
   useEffect(() => {
     keepAwake(!!sprintKey);
     const onVis = () => document.visibilityState === "visible" && keepAwake(!!sprintKey);
@@ -661,6 +694,8 @@ export default function WorkLedger() {
           inCooldown={inCooldown}
           tick={tick}
           onBackup={downloadBackup}
+          breakUntil={breakUntil}
+          setBreakUntil={setBreakUntil}
         />
       )}
       {route.page === "review" && <ReviewPage {...pageProps} />}
