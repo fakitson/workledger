@@ -1,14 +1,32 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { C, DISP, big, btn, ghostBtn, h2, input, label, linkBtn, note } from "../theme";
-import { addDays, clockFmt, dayKey, fmtDay, fmtMin, hhmm, hrs, shiftKey, todayKey } from "../lib/dates";
+import { addDays, clockFmt, dayKey, fmtDay, fmtMin, hhmm, hrs, shiftKey, todayKey, weekStartKey } from "../lib/dates";
 import { dayFraction, isVerified, summarize } from "../lib/insights";
 import EntryList from "../components/EntryList";
 import { GoalBar, Stat } from "../components/Charts";
+import { SubjectBreakdown, SubjectPicker, SubjectTag, pickable } from "../components/Subjects";
+import { subjectIndex, subjectOf, subjectTotals } from "../lib/subjects";
 
 export default function TodayPage(p) {
-  const { entries, settings, money, stats, recs, running, elapsedSec, focusDone, focusLeft, go, tick } = p;
+  const { entries, settings, subjects, money, stats, recs, running, elapsedSec, focusDone, focusLeft, go, tick } = p;
   const [showPayslip, setShowPayslip] = useState(false);
+  const [totalsFrame, setTotalsFrame] = useState("day");
   const today = todayKey();
+
+  /* ---------- study totals ---------- */
+  const todayBy = useMemo(() => {
+    const t = subjectTotals(entries, subjects, today, today);
+    const m = {};
+    Object.keys(t.by).forEach((k) => (m[k] = t.by[k].min));
+    return m;
+  }, [entries, subjects, today]);
+  const totals = useMemo(() => {
+    const ws = weekStartKey(today);
+    if (totalsFrame === "day") return subjectTotals(entries, subjects, today, today);
+    if (totalsFrame === "week") return subjectTotals(entries, subjects, ws, shiftKey(ws, 6));
+    return subjectTotals(entries, subjects);
+  }, [entries, subjects, today, totalsFrame]);
+  const liveExtra = running ? { subject: running.subject, min: Math.floor(elapsedSec / 60) } : null;
 
   /* ---------- today readout ---------- */
   const day = useMemo(() => summarize(entries, today, today), [entries, today]);
@@ -126,7 +144,44 @@ export default function TodayPage(p) {
           </button>
         </div>
       )}
-      <Clock {...p} />
+      <Clock {...p} todayBy={todayBy} />
+
+      {/* STUDY TOTALS */}
+      <div style={{ padding: "18px 20px", borderBottom: `2px solid ${C.ink}`, background: C.card }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          <div style={h2}>STUDY TOTALS</div>
+          <div role="tablist" aria-label="Totals period" style={{ display: "flex", border: `1.5px solid ${C.ink}` }}>
+            {[
+              ["day", "Today"],
+              ["week", "This week"],
+              ["all", "All time"],
+            ].map(([k, l], i) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={totalsFrame === k}
+                onClick={() => setTotalsFrame(k)}
+                style={{ ...btn(totalsFrame === k ? C.ink : "transparent", totalsFrame === k ? C.paper : C.ink), padding: "6px 12px", borderLeft: i ? `1px solid ${C.rule}` : "none" }}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </div>
+        <SubjectBreakdown
+          testId="study-totals"
+          totals={totals}
+          subjects={subjects}
+          extra={liveExtra}
+          emptyText={totalsFrame === "day" ? "Nothing yet today. Pick a subject above and start the clock." : "Nothing logged in this period."}
+        />
+        <div style={{ ...note, marginTop: 10 }}>
+          {running ? "Includes the block running now. " : ""}
+          <button style={linkBtn} onClick={() => go(`/insights/${totalsFrame}/${today}`)}>
+            more detail →
+          </button>
+        </div>
+      </div>
 
       {/* TODAY SO FAR */}
       <div style={{ padding: "18px 20px", borderBottom: `2px solid ${C.ink}` }}>
@@ -139,22 +194,22 @@ export default function TodayPage(p) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 10, marginTop: 12 }}>
           <Stat
             testId="today-worked"
-            title="Worked"
+            title="Focused"
             value={fmtMin(workedNow)}
             sub={running ? `incl. ${fmtMin(liveMin)} running now` : `${fmtMin(day.vMin)} verified`}
           />
           <Stat
-            title="Deep focus"
+            title="Sprints"
             value={fmtMin(day.focusMin)}
             color={day.focusMin ? C.gold : undefined}
-            sub={day.min ? `${Math.round(day.focusShare * 100)}% of today` : "no focus block yet"}
+            sub={day.min ? `${Math.round(day.focusShare * 100)}% of today in finished sprints` : "no sprint yet"}
           />
           <Stat title="Blocks" value={day.sessions} sub={day.sessions ? `avg ${fmtMin(day.avgSession)}` : "none filed"} />
           <Stat
             title="Vs your usual"
             value={typical ? `${workedNow >= typical ? "+" : "−"}${fmtMin(Math.abs(workedNow - typical))}` : "—"}
             color={typical ? (workedNow >= typical ? C.forest : C.red) : undefined}
-            sub={typical ? `typical working day: ${fmtMin(typical)}` : "needs a few days of history"}
+            sub={typical ? `typical day: ${fmtMin(typical)}` : "needs a few days of history"}
           />
         </div>
         {dailyGoal > 0 && (
@@ -218,13 +273,13 @@ export default function TodayPage(p) {
                   <td style={{ textAlign: "right", width: 100 }}>{money(payslip.baseMin)}</td>
                 </tr>
                 <tr>
-                  <td style={{ padding: "4px 0", color: C.inkSoft }}>Focus sessions × 1.5</td>
+                  <td style={{ padding: "4px 0", color: C.inkSoft }}>Finished sprints × 1.5</td>
                   <td style={{ textAlign: "right" }}>{fmtMin(payslip.focusMin)}</td>
                   <td style={{ textAlign: "right", color: C.gold }}>{money(payslip.focusMin * 1.5)}</td>
                 </tr>
                 {payslip.abortMin > 0 && (
                   <tr>
-                    <td style={{ padding: "4px 0", color: C.red }}>Aborted focus × 0.5</td>
+                    <td style={{ padding: "4px 0", color: C.red }}>Abandoned sprints × 0.5</td>
                     <td style={{ textAlign: "right" }}>{fmtMin(payslip.abortMin)}</td>
                     <td style={{ textAlign: "right", color: C.red }}>{money(payslip.abortMin * 0.5)}</td>
                   </tr>
@@ -239,8 +294,8 @@ export default function TodayPage(p) {
             <div style={{ ...note, marginTop: 8 }}>
               {race.weeksWithData > 0 && `vs shadow: ${ahead ? "ahead by" : "behind by"} ${fmtMin(Math.abs(delta))}. `}
               {recs.weekRecordIsNow && "★ Week record in progress. "}
-              {payslip.premiumMin > 0 && `Focus premium earned: ${money(payslip.premiumMin)}. `}
-              {payslip.penaltyMin > 0 && `Lost to aborted sessions: ${money(payslip.penaltyMin)}.`}
+              {payslip.premiumMin > 0 && `Sprint bonus earned: ${money(payslip.premiumMin)}. `}
+              {payslip.penaltyMin > 0 && `Lost to abandoned sprints: ${money(payslip.penaltyMin)}.`}
             </div>
           </div>
         )}
@@ -294,10 +349,11 @@ export default function TodayPage(p) {
         <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>TODAY'S BLOCKS</div>
         <EntryList
           list={todays}
+          subjects={subjects}
           money={money}
           onSave={p.onSave}
           onDelete={p.onDelete}
-          emptyText="No blocks yet today. Start the clock, then close the block with a link to what you shipped."
+          emptyText="No blocks yet today. Pick a subject, start the clock, and note what you got done when you stop."
         />
         {recent.length > 0 && (
           <>
@@ -307,7 +363,7 @@ export default function TodayPage(p) {
                 full ledger →
               </button>
             </div>
-            <EntryList list={recent} showDate money={money} onSave={p.onSave} onDelete={p.onDelete} />
+            <EntryList list={recent} showDate subjects={subjects} money={money} onSave={p.onSave} onDelete={p.onDelete} />
           </>
         )}
       </div>
@@ -350,12 +406,52 @@ function RecordTile({ title, value, flag, sub, onClick }) {
   );
 }
 
-function Clock({ running, elapsedSec, focusDone, focusLeft, money, projectField, setProjectField, start, pause, resume, stop, manual, inCooldown, projects }) {
-  if (running)
+function Clock({
+  running,
+  elapsedSec,
+  focusDone,
+  focusLeft,
+  money,
+  subjects,
+  projectField,
+  setProjectField,
+  subjectField,
+  setSubjectField,
+  start,
+  pause,
+  resume,
+  stop,
+  manual,
+  inCooldown,
+  topics,
+  todayBy,
+}) {
+  const idx = useMemo(() => subjectIndex(subjects), [subjects]);
+  const picked = idx[subjectField];
+
+  // number keys 1–9 pick a subject while the clock is idle
+  useEffect(() => {
+    if (running) return;
+    const onKey = (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target?.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      const n = Number(e.key);
+      if (!Number.isInteger(n) || n < 1 || n > 9) return;
+      const s = pickable(subjects, subjectField)[n - 1];
+      if (s) setSubjectField(s.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [running, subjects, subjectField, setSubjectField]);
+
+  if (running) {
+    const subj = subjectOf(idx, running);
+    const topic = running.project && running.project !== subj.name ? running.project : "";
     return (
-      <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}` }}>
+      <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}`, borderLeft: `8px solid ${subj.color}` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
-          {!running.pausedAt && <div className="pulse" style={{ width: 9, height: 9, background: running.mode === "focus" ? C.gold : C.red, borderRadius: 9 }} />}
+          {!running.pausedAt && <div className="pulse" style={{ width: 9, height: 9, background: subj.color, borderRadius: 9 }} />}
           {running.pausedAt && (
             <div style={{ fontFamily: DISP, fontSize: 12, letterSpacing: "0.14em", color: C.inkSoft, border: `1px solid ${C.rule}`, padding: "2px 8px" }}>PAUSED</div>
           )}
@@ -364,29 +460,23 @@ function Clock({ running, elapsedSec, focusDone, focusLeft, money, projectField,
           >
             {clockFmt(elapsedSec)}
           </div>
-          <div style={{ flex: 1, minWidth: 140 }}>
+          <div style={{ flex: 1, minWidth: 160 }}>
+            <div data-testid="running-subject">
+              <SubjectTag subject={subj} />
+              <span style={{ ...label, marginLeft: 8 }}>{subj.kind === "study" ? "study" : "other focus"}</span>
+            </div>
+            {topic && <div style={{ fontSize: 14, marginTop: 2 }}>{topic}</div>}
             {running.mode === "focus" ? (
-              <>
-                <div style={{ ...label, color: C.gold }}>
-                  FOCUS · {running.targetMin} min · 1.5× ({money(90)}/h)
-                </div>
-                <div style={{ fontSize: 14 }}>
-                  {running.project} ·{" "}
-                  {focusDone ? (
-                    <span style={{ color: C.gold, fontWeight: 600 }}>target hit — premium locked</span>
-                  ) : (
-                    <span style={{ color: C.inkSoft }}>{clockFmt(focusLeft)} to premium</span>
-                  )}
-                </div>
-              </>
+              <div style={{ fontSize: 12, marginTop: 2 }}>
+                <span style={{ color: C.gold }}>Sprint · {running.targetMin} min</span> ·{" "}
+                {focusDone ? (
+                  <span style={{ color: C.gold, fontWeight: 600 }}>target hit, stop whenever you like</span>
+                ) : (
+                  <span style={{ color: C.inkSoft }}>{clockFmt(focusLeft)} to go</span>
+                )}
+              </div>
             ) : (
-              <>
-                <div style={label}>
-                  On the clock · earning {money(60)}/h
-                  {running.pauseCount > 0 && ` · paused ×${running.pauseCount}`}
-                </div>
-                <div style={{ fontSize: 14 }}>{running.project}</div>
-              </>
+              running.pauseCount > 0 && <div style={{ fontSize: 12, color: C.inkSoft, marginTop: 2 }}>paused ×{running.pauseCount}</div>
             )}
           </div>
           {running.mode === "normal" &&
@@ -400,53 +490,59 @@ function Clock({ running, elapsedSec, focusDone, focusLeft, money, projectField,
               </button>
             ))}
           <button style={btn(focusDone ? C.gold : C.ink, C.paper)} onClick={stop}>
-            {running.mode === "focus" ? (focusDone ? "Collect 1.5×" : "Abort — pays 0.5×") : "Stop"}
+            {running.mode === "focus" ? (focusDone ? "Finish sprint" : "Give up sprint") : "Stop"}
           </button>
         </div>
         {running.mode === "focus" && !focusDone && (
           <div style={{ fontSize: 11, color: C.red, marginTop: 8 }}>
-            No pause in focus mode. Abort before {running.targetMin} min and the whole block pays half rate.
+            Sprints can't be paused. Stopping before {running.targetMin} min still logs the time, but the wallet pays half for it.
           </div>
         )}
       </div>
     );
+  }
 
+  const suggestions = (picked && topics[picked.id]) || [];
+  const can = !!picked && !inCooldown;
   return (
     <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}` }}>
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 14, flexWrap: "wrap" }}>
+      <div style={{ ...h2, marginBottom: 10 }}>WHAT ARE YOU FOCUSING ON?</div>
+      <SubjectPicker subjects={subjects} value={subjectField} onChange={setSubjectField} minutesBy={todayBy} hotkeys />
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
         <div style={{ flex: "1 1 220px" }}>
-          <div style={label}>Project</div>
+          <div style={label}>Topic · optional</div>
           <input
+            aria-label="Topic"
             style={input}
             value={projectField}
-            list="project-names"
-            placeholder="UniTold / FrameFusion / Signals & Systems"
+            list="topic-names"
+            placeholder={picked ? `e.g. ${suggestions[0] || "Week 4 lecture"}` : "e.g. Week 4 lecture"}
             onChange={(e) => setProjectField(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && start("normal")}
+            onKeyDown={(e) => e.key === "Enter" && can && start("normal")}
           />
-          <datalist id="project-names">
-            {projects.map((n) => (
+          <datalist id="topic-names">
+            {suggestions.map((n) => (
               <option key={n} value={n} />
             ))}
           </datalist>
         </div>
-        <button style={btn(C.ink, C.paper)} disabled={inCooldown || !projectField.trim()} onClick={() => start("normal")}>
-          {inCooldown ? "…" : "Start clock"}
+        <button style={btn(picked ? picked.color : C.ink, C.paper)} disabled={!can} onClick={() => start("normal")}>
+          {inCooldown ? "…" : "Start"}
         </button>
-        <button style={btn(C.gold, C.paper)} disabled={inCooldown || !projectField.trim()} onClick={() => start("focus", 50)}>
-          Focus 50′ · 1.5×
+        <button style={ghostBtn(C.gold, C.gold)} disabled={!can} onClick={() => start("focus", 50)}>
+          Sprint 50′
         </button>
-        <button style={btn(C.gold, C.paper)} disabled={inCooldown || !projectField.trim()} onClick={() => start("focus", 90)}>
-          Focus 90′ · 1.5×
+        <button style={ghostBtn(C.gold, C.gold)} disabled={!can} onClick={() => start("focus", 90)}>
+          Sprint 90′
         </button>
         <button style={ghostBtn()} onClick={() => manual()}>
           Log past block
         </button>
       </div>
       <div style={{ ...note, marginTop: 8 }}>
-        {projectField.trim()
-          ? `Focus = committed duration, no pause, ${money(90)}/h if you finish — half rate if you abort. Hours on the statement stay real either way.`
-          : "Name a project to start the clock."}
+        {picked
+          ? `Start = open clock you can pause. Sprint = fixed length, no pausing, 1.5× wallet bonus if you finish.`
+          : "Pick what you're focusing on (or press 1–9), then Start."}
       </div>
     </div>
   );

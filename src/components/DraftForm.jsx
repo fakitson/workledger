@@ -1,15 +1,16 @@
 import React, { useState } from "react";
 import { C, DISP, btn, ghostBtn, input, label } from "../theme";
 import { isValidKey } from "../lib/dates";
+import { SubjectPicker } from "./Subjects";
 
-export default function DraftForm({ draft, setDraft, onCommit, money }) {
+export default function DraftForm({ draft, setDraft, onCommit, money, subjects }) {
   const [err, setErr] = useState("");
   const minutes = Math.round(Number(draft.minutes)) || 0;
   const pay = minutes * (draft.mult || 1);
 
   const file = () => {
-    if (!draft.project.trim()) return setErr("Name the project.");
-    if (!draft.output.trim()) return setErr("Write one line about what shipped — that's what makes it a record.");
+    if (!subjects.some((s) => s.id === draft.subject)) return setErr("Pick a subject.");
+    if (!draft.output.trim()) return setErr("Write one line about what you got done, so future you knows what this time bought.");
     if (!isValidKey(draft.date)) return setErr("Pick a valid date.");
     if (minutes < 1) return setErr("Minutes must be at least 1.");
     setErr("");
@@ -37,13 +38,16 @@ export default function DraftForm({ draft, setDraft, onCommit, money }) {
       {!draft.suspect && (
         <>
           <div style={{ ...label, color: C.ink, marginBottom: 12 }}>
-            Close block — evidence required to bill
+            {draft.manual ? "Log a past block" : "Block finished — what did you get done?"}
             {draft.mode === "focus" && (
               <span style={{ color: draft.mult === 1.5 ? C.gold : C.red, marginLeft: 10 }}>
-                {draft.mult === 1.5 ? "FOCUS COMPLETE · 1.5×" : "FOCUS ABORTED · 0.5×"}
+                {draft.mult === 1.5 ? "SPRINT FINISHED · 1.5×" : "SPRINT GIVEN UP · 0.5×"}
               </span>
             )}
             {draft.pauseCount > 0 && <span style={{ marginLeft: 10 }}>paused ×{draft.pauseCount}</span>}
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <SubjectPicker compact subjects={subjects} value={draft.subject} onChange={(id) => setDraft({ ...draft, subject: id })} />
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 16 }}>
             <div>
@@ -61,40 +65,40 @@ export default function DraftForm({ draft, setDraft, onCommit, money }) {
               <input style={input} type="number" min="1" value={draft.minutes} onChange={(e) => setDraft({ ...draft, minutes: e.target.value })} />
             </div>
             <div>
-              <div style={label}>Project</div>
-              <input style={input} value={draft.project} onChange={(e) => setDraft({ ...draft, project: e.target.value })} />
+              <div style={label}>Topic · optional</div>
+              <input style={input} value={draft.project} placeholder="e.g. Week 4 lecture" onChange={(e) => setDraft({ ...draft, project: e.target.value })} />
             </div>
           </div>
           <div style={{ marginTop: 14 }}>
-            <div style={label}>What shipped — one line, past tense</div>
+            <div style={label}>What you got done — one line</div>
             <input
               style={input}
               value={draft.output}
-              placeholder="Rewrote Stripe Connect payout webhook and deployed to prod"
+              placeholder="Finished T2 questions 1–4, notes on the CLT"
               onChange={(e) => setDraft({ ...draft, output: e.target.value })}
             />
           </div>
           <div style={{ marginTop: 14 }}>
-            <div style={label}>Evidence link</div>
+            <div style={label}>Proof · optional</div>
             <input
               style={input}
               value={draft.evidence}
-              placeholder="commit, PR, doc, deploy URL, sent email"
+              placeholder="where the work lives: Notebook, a doc link, a submission"
               onChange={(e) => setDraft({ ...draft, evidence: e.target.value })}
             />
           </div>
           {err && <div style={{ fontSize: 12, color: C.red, marginTop: 12 }}>{err}</div>}
           <div style={{ display: "flex", gap: 10, marginTop: 18, alignItems: "center", flexWrap: "wrap" }}>
             <button style={btn(C.ink, C.paper)} onClick={file}>
-              File it
+              Save block
             </button>
             <button style={ghostBtn(C.inkSoft)} onClick={() => setDraft(null)}>
               Discard
             </button>
             <span style={{ fontSize: 11, color: draft.evidence.trim() ? C.stamp : C.red }}>
               {draft.evidence.trim()
-                ? `Pays ${money(pay)}${draft.mult !== 1 ? ` (${draft.mult}×)` : ""}`
-                : "No link — logs as unverified, pays nothing"}
+                ? `Counts as verified · wallet +${money(pay)}${draft.mult !== 1 ? ` (${draft.mult}×)` : ""}`
+                : "No proof: the time still counts, it just won't be verified or earn wallet money"}
             </span>
           </div>
         </>

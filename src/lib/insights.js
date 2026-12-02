@@ -387,9 +387,9 @@ export function honestRead(range, sum, prev, goal) {
     const ratio = range.elapsedDays ? sum.activeDays / range.elapsedDays : 0;
     out.push({
       tone: ratio >= 0.7 ? "good" : ratio < 0.4 ? "bad" : "neutral",
-      text: `Worked ${sum.activeDays} of ${range.elapsedDays} day${range.elapsedDays === 1 ? "" : "s"}${
+      text: `Active on ${sum.activeDays} of ${range.elapsedDays} day${range.elapsedDays === 1 ? "" : "s"}${
         idle > 0 ? ` — ${idle} blank` : " — no blank days"
-      }. That's ${fmtMin(sum.min / Math.max(1, sum.activeDays))} per working day, ${fmtMin(
+      }. That's ${fmtMin(sum.min / Math.max(1, sum.activeDays))} per active day, ${fmtMin(
         sum.min / Math.max(1, range.elapsedDays)
       )} per calendar day.`,
     });
@@ -397,13 +397,13 @@ export function honestRead(range, sum, prev, goal) {
 
   if (sum.focusSessions === 0) {
     out.push({
-      tone: "bad",
-      text: `No focus sessions — all ${fmtMin(sum.min)} was unstructured clock time. Commit to one Focus 50′ block next.`,
+      tone: "neutral",
+      text: `No sprints this ${unit}. When a subject needs locking in, try one Sprint 50′.`,
     });
   } else {
     out.push({
       tone: sum.focusShare >= 0.5 ? "good" : sum.focusShare < 0.2 ? "bad" : "neutral",
-      text: `${pct(sum.focusShare)} of your time was deep focus: ${fmtMin(sum.focusMin)} across ${sum.focusSessions} completed session${
+      text: `${pct(sum.focusShare)} of your time was in finished sprints: ${fmtMin(sum.focusMin)} across ${sum.focusSessions} sprint${
         sum.focusSessions === 1 ? "" : "s"
       }.`,
     });
@@ -412,7 +412,7 @@ export function honestRead(range, sum, prev, goal) {
     const total = sum.focusSessions + sum.abortedSessions;
     out.push({
       tone: "bad",
-      text: `You bailed on ${sum.abortedSessions} of ${total} focus session${total === 1 ? "" : "s"} (${fmtMin(sum.abortMin)} paid at half rate).`,
+      text: `You gave up ${sum.abortedSessions} of ${total} sprint${total === 1 ? "" : "s"} early (${fmtMin(sum.abortMin)}).`,
     });
   }
 
@@ -432,7 +432,7 @@ export function honestRead(range, sum, prev, goal) {
     const share = sum.uMin / sum.min;
     out.push({
       tone: share >= 0.2 ? "bad" : "neutral",
-      text: `${fmtMin(sum.uMin)} (${pct(share)}) has no evidence link — time you can't prove shipped anything.`,
+      text: `${fmtMin(sum.uMin)} (${pct(share)}) has no proof noted, so it isn't verified.`,
     });
   }
 
@@ -445,7 +445,7 @@ export function honestRead(range, sum, prev, goal) {
     if (pk.min > 0) {
       out.push({
         tone: "neutral",
-        text: `Your peak window is ${hhmm(pk.start * 60)}–${hhmm((pk.start + 3) * 60)}: ${pct(pk.min / sum.knownStartMin)} of your timed work lands there.`,
+        text: `Your peak window is ${hhmm(pk.start * 60)}–${hhmm((pk.start + 3) * 60)}: ${pct(pk.min / sum.knownStartMin)} of your timed focus lands there.`,
       });
     }
   }

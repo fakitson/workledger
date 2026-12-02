@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { C, DISP, btn, ghostBtn, input, label } from "../theme";
 import { fmtMin, hhmm, isValidKey, startMinuteOf } from "../lib/dates";
 import { isVerified } from "../lib/insights";
+import { subjectIndex, subjectOf } from "../lib/subjects";
+import { SubjectPicker, SubjectTag } from "./Subjects";
 
 const ratingColor = (r) => (r >= 7 ? C.forest : r >= 4 ? C.gold : C.red);
 
@@ -17,7 +19,8 @@ const stampStyle = (color) => ({
   transform: "rotate(-2deg)",
 });
 
-export default function EntryList({ list, showDate = false, money, onSave, onDelete, emptyText = "Nothing filed." }) {
+export default function EntryList({ list, subjects, showDate = false, money, onSave, onDelete, emptyText = "Nothing logged." }) {
+  const idx = subjectIndex(subjects || []);
   const [editId, setEditId] = useState(null);
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState("");
@@ -36,6 +39,7 @@ export default function EntryList({ list, showDate = false, money, onSave, onDel
       minutes: String(entry.minutes),
       start: st == null ? "" : hhmm(st),
       project: entry.project,
+      subject: entry.subject,
       output: entry.output,
       evidence: entry.evidence || "",
       reflection: entry.reflection || "",
@@ -51,6 +55,7 @@ export default function EntryList({ list, showDate = false, money, onSave, onDel
       date: edit.date,
       minutes,
       project: edit.project.trim() || entry.project,
+      subject: edit.subject || entry.subject,
       output: edit.output.trim() || entry.output,
       evidence: edit.evidence.trim(),
       reflection: edit.reflection.trim(),
@@ -75,18 +80,23 @@ export default function EntryList({ list, showDate = false, money, onSave, onDel
       {list.map((e) => {
         const open = editId === e.id;
         const verified = isVerified(e);
+        const subj = subjectOf(idx, e);
+        const topic = e.project && e.project !== subj.name ? e.project : "";
         return (
-          <div key={e.id} style={{ borderBottom: `1px solid ${C.ruleFaint}` }}>
+          <div key={e.id} data-testid="entry" style={{ borderBottom: `1px solid ${C.ruleFaint}`, borderLeft: `4px solid ${subj.color}`, paddingLeft: 10 }}>
             <div
               onClick={() => openEdit(open ? null : e)}
               style={{ display: "flex", gap: 14, padding: "12px 0", alignItems: "flex-start", flexWrap: "wrap", cursor: "pointer" }}
             >
               <div style={{ fontFamily: DISP, fontSize: 20, fontWeight: 600, minWidth: 74 }}>{fmtMin(e.minutes)}</div>
               <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, overflowWrap: "anywhere" }}>
-                  {e.project}
-                  {e.mult === 1.5 && <span style={{ color: C.gold, marginLeft: 8, fontSize: 11 }}>FOCUS 1.5×</span>}
-                  {e.mult === 0.5 && <span style={{ color: C.red, marginLeft: 8, fontSize: 11 }}>ABORTED 0.5×</span>}
+                <div>
+                  <SubjectTag subject={subj} small />
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 600, overflowWrap: "anywhere", marginTop: 2 }}>
+                  {topic || <span style={{ color: C.inkSoft, fontWeight: 400 }}>no topic</span>}
+                  {e.mult === 1.5 && <span style={{ color: C.gold, marginLeft: 8, fontSize: 11 }}>SPRINT 1.5×</span>}
+                  {e.mult === 0.5 && <span style={{ color: C.red, marginLeft: 8, fontSize: 11 }}>SPRINT GIVEN UP</span>}
                   {typeof e.rating === "number" && (
                     <span
                       style={{ marginLeft: 8, fontSize: 11, color: ratingColor(e.rating), border: `1px solid ${ratingColor(e.rating)}`, padding: "1px 5px" }}
@@ -109,10 +119,14 @@ export default function EntryList({ list, showDate = false, money, onSave, onDel
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
-                {verified ? (
-                  <a href={e.evidence} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()} style={stampStyle(C.stamp)}>
+                {verified && /^https?:\/\//i.test(e.evidence.trim()) ? (
+                  <a href={e.evidence.trim()} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()} style={stampStyle(C.stamp)}>
                     VERIFIED ↗
                   </a>
+                ) : verified ? (
+                  <span title={e.evidence} style={stampStyle(C.stamp)}>
+                    VERIFIED
+                  </span>
                 ) : (
                   <span style={stampStyle(C.red)}>UNVERIFIED</span>
                 )}
@@ -124,6 +138,9 @@ export default function EntryList({ list, showDate = false, money, onSave, onDel
 
             {open && edit && (
               <div style={{ margin: "0 0 14px", border: `1.5px solid ${C.ink}`, background: C.card, padding: "14px 16px" }}>
+                <div style={{ marginBottom: 14 }}>
+                  <SubjectPicker compact subjects={subjects || []} value={edit.subject} onChange={(id) => setEdit({ ...edit, subject: id })} />
+                </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: 14 }}>
                   <div>
                     <div style={label}>Date</div>
@@ -138,16 +155,16 @@ export default function EntryList({ list, showDate = false, money, onSave, onDel
                     <input style={input} type="number" min="1" value={edit.minutes} onChange={(ev) => setEdit({ ...edit, minutes: ev.target.value })} />
                   </div>
                   <div>
-                    <div style={label}>Project</div>
+                    <div style={label}>Topic</div>
                     <input style={input} value={edit.project} onChange={(ev) => setEdit({ ...edit, project: ev.target.value })} />
                   </div>
                 </div>
                 <div style={{ marginTop: 12 }}>
-                  <div style={label}>What shipped</div>
+                  <div style={label}>What you got done</div>
                   <input style={input} value={edit.output} onChange={(ev) => setEdit({ ...edit, output: ev.target.value })} />
                 </div>
                 <div style={{ marginTop: 12 }}>
-                  <div style={label}>Evidence link</div>
+                  <div style={label}>Proof</div>
                   <input style={input} value={edit.evidence} onChange={(ev) => setEdit({ ...edit, evidence: ev.target.value })} />
                 </div>
                 <div style={{ marginTop: 12 }}>

@@ -14,18 +14,21 @@ import {
 } from "../lib/insights";
 import { BarChart, GoalBar, HBars, Stat } from "../components/Charts";
 import EntryList from "../components/EntryList";
+import { SubjectBreakdown } from "../components/Subjects";
+import { subjectTotals } from "../lib/subjects";
 
 const KIND_LABEL = { day: "Day", week: "Week", month: "Month", year: "Year", all: "All time" };
 const NOW_LABEL = { day: "Today", week: "This week", month: "This month", year: "This year" };
 const CHART_TITLE = { day: "Hour by hour", week: "Day by day", month: "Day by day", year: "Month by month", all: "Over time" };
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export default function InsightsPage({ entries, settings, money, route, go, recs, onSave, onDelete }) {
+export default function InsightsPage({ entries, settings, subjects, money, route, go, recs, onSave, onDelete }) {
   const kind = PERIOD_KINDS.includes(route.a) ? route.a : "week";
   const anchor = isValidKey(route.b) ? route.b : todayKey();
   const firstKey = useMemo(() => firstEntryKey(entries), [entries]);
   const range = useMemo(() => periodRange(kind, anchor, firstKey), [kind, anchor, firstKey]);
   const sum = useMemo(() => summarize(entries, range.start, range.end), [entries, range]);
+  const subj = useMemo(() => subjectTotals(entries, subjects, range.start, range.end), [entries, subjects, range]);
   const prev = useMemo(() => comparePrev(entries, range), [entries, range]);
   const goal = goalFor(range, settings);
   const bars = useMemo(() => chartSeries(range, sum, settings), [range, sum, settings]);
@@ -90,12 +93,18 @@ export default function InsightsPage({ entries, settings, money, route, go, recs
         </div>
       </div>
 
+      {/* study by subject */}
+      <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}` }}>
+        <div style={{ ...h2, fontSize: 16, marginBottom: 12 }}>WHERE YOUR FOCUS WENT</div>
+        <SubjectBreakdown testId="period-subjects" totals={subj} subjects={subjects} emptyText="Nothing logged in this period." />
+      </div>
+
       {/* headline numbers */}
       <div style={{ padding: "18px 20px 6px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 10 }}>
           <Stat
             testId="stat-worked"
-            title="Hours worked"
+            title="Total focus"
             value={fmtMin(sum.min)}
             sub={
               prev
@@ -105,22 +114,22 @@ export default function InsightsPage({ entries, settings, money, route, go, recs
           />
           <Stat
             testId="stat-focus"
-            title="Deep focus"
+            title="Sprints"
             value={fmtMin(sum.focusMin)}
             color={sum.focusMin ? C.gold : undefined}
             sub={`${Math.round(sum.focusShare * 100)}% of your time · ${sum.focusSessions} session${sum.focusSessions === 1 ? "" : "s"}`}
           />
           {range.kind === "day" ? (
             <Stat
-              title="Work window"
+              title="Focus window"
               value={sum.firstStart != null ? `${hhmm(sum.firstStart)}–${hhmm(sum.lastEnd)}` : "—"}
-              sub={sum.firstStart != null ? `${fmtMin(sum.lastEnd - sum.firstStart)} span, ${fmtMin(sum.min)} worked` : "no start times"}
+              sub={sum.firstStart != null ? `${fmtMin(sum.lastEnd - sum.firstStart)} span, ${fmtMin(sum.min)} focused` : "no start times"}
             />
           ) : (
             <Stat
-              title="Days worked"
+              title="Active days"
               value={`${sum.activeDays}/${range.elapsedDays}`}
-              sub={sum.activeDays ? `avg ${fmtMin(sum.min / sum.activeDays)} per working day` : "no active days"}
+              sub={sum.activeDays ? `avg ${fmtMin(sum.min / sum.activeDays)} per active day` : "no active days"}
             />
           )}
           <Stat
@@ -128,7 +137,7 @@ export default function InsightsPage({ entries, settings, money, route, go, recs
             value={sum.sessions}
             sub={sum.sessions ? `avg ${fmtMin(sum.avgSession)} · longest ${fmtMin(sum.longest.minutes)}` : "none"}
           />
-          <Stat title="Earned" value={money(sum.payMin)} color={C.red} sub={`${fmtMin(sum.vMin)} verified${sum.uMin ? ` · ${fmtMin(sum.uMin)} not` : ""}`} />
+          <Stat title="Wallet earned" value={money(sum.payMin)} color={C.red} sub={`${fmtMin(sum.vMin)} verified${sum.uMin ? ` · ${fmtMin(sum.uMin)} not` : ""}`} />
         </div>
 
         {goal && !range.isFuture && (
@@ -186,7 +195,7 @@ export default function InsightsPage({ entries, settings, money, route, go, recs
       {sum.min > 0 && (
         <div style={{ padding: "16px 20px 6px", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 22 }}>
           <div>
-            <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>WHERE THE TIME WENT</div>
+            <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>TOP TOPICS</div>
             <HBars
               rows={sum.projectList.map((p) => ({
                 key: p.name,
@@ -194,13 +203,13 @@ export default function InsightsPage({ entries, settings, money, route, go, recs
                 value: p.min,
                 focus: p.focusMin,
                 right: `${fmtMin(p.min)} · ${Math.round((p.min / sum.min) * 100)}%`,
-                title: `${p.name}: ${fmtMin(p.min)} over ${p.sessions} block${p.sessions === 1 ? "" : "s"}, ${fmtMin(p.focusMin)} in focus`,
-              }))}
+                title: `${p.name}: ${fmtMin(p.min)} over ${p.sessions} block${p.sessions === 1 ? "" : "s"}, ${fmtMin(p.focusMin)} in sprints`,
+              })).slice(0, 10)}
             />
           </div>
           {range.kind !== "day" && sum.knownStartMin > 0 && (
             <div>
-              <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>WHEN YOU WORK</div>
+              <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>WHEN YOU FOCUS</div>
               <div style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 90, borderBottom: `1.5px solid ${C.ink}` }}>
                 {sum.hours.map((h, i) => (
                   <div
@@ -241,7 +250,7 @@ export default function InsightsPage({ entries, settings, money, route, go, recs
       {range.kind === "day" && (
         <div style={{ padding: "16px 20px 6px" }}>
           <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>BLOCKS</div>
-          <EntryList list={sum.list} money={money} onSave={onSave} onDelete={onDelete} emptyText="Nothing filed for this day." />
+          <EntryList list={sum.list} subjects={subjects} money={money} onSave={onSave} onDelete={onDelete} emptyText="Nothing filed for this day." />
         </div>
       )}
 
@@ -274,7 +283,7 @@ export default function InsightsPage({ entries, settings, money, route, go, recs
             sub={recs.longestSession ? `${recs.longestSession.project} · ${fmtDay(recs.longestSession.date)}` : ""}
           />
           <Stat
-            title="Lifetime focus"
+            title="Lifetime sprints"
             value={fmtMin(recs.totalFocus)}
             color={C.gold}
             sub={recs.totalMin ? `${Math.round((recs.totalFocus / recs.totalMin) * 100)}% of ${fmtMin(recs.totalMin)} total` : ""}

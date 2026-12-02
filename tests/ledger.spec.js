@@ -40,11 +40,12 @@ async function seed(page, state) {
 
 test("start, pause, resume, stop a block; accidental-start guard; file with evidence", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("UniTold / FrameFusion / Signals & Systems").fill("Prod migration");
-  await page.getByRole("button", { name: "Start clock" }).click();
+  await page.getByTestId("pick-statistics").click();
+  await page.getByLabel("Topic").fill("Prod migration");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
 
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
-  await expect(page.getByText("On the clock", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("running-subject")).toContainText("Statistics");
 
   // pause freezes the clock
   await page.waitForTimeout(1500);
@@ -61,10 +62,10 @@ test("start, pause, resume, stop a block; accidental-start guard; file with evid
   await page.getByRole("button", { name: "It's real — keep it" }).click();
 
   // file it with evidence
-  await expect(page.getByText("Close block — evidence required to bill")).toBeVisible();
-  await page.getByPlaceholder("Rewrote Stripe Connect payout webhook and deployed to prod").fill("Tested the timer");
-  await page.getByPlaceholder("commit, PR, doc, deploy URL, sent email").fill("https://example.com/pr/1");
-  await page.getByRole("button", { name: "File it" }).click();
+  await expect(page.getByText("Block finished — what did you get done?")).toBeVisible();
+  await page.getByPlaceholder("Finished T2 questions 1–4, notes on the CLT").fill("Tested the timer");
+  await page.getByPlaceholder("where the work lives: Notebook, a doc link, a submission").fill("https://example.com/pr/1");
+  await page.getByRole("button", { name: "Save block" }).click();
 
   await expect(page.getByText("Tested the timer")).toBeVisible();
   await expect(page.getByText("VERIFIED ↗").first()).toBeVisible();
@@ -72,8 +73,9 @@ test("start, pause, resume, stop a block; accidental-start guard; file with evid
 
 test("paused timer survives closing the app (reload) in paused state with frozen clock", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("UniTold / FrameFusion / Signals & Systems").fill("Persistence check");
-  await page.getByRole("button", { name: "Start clock" }).click();
+  await page.getByTestId("pick-statistics").click();
+  await page.getByLabel("Topic").fill("Persistence check");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.waitForTimeout(2000);
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByText("PAUSED", { exact: true })).toBeVisible();
@@ -90,8 +92,9 @@ test("paused timer survives closing the app (reload) in paused state with frozen
 
 test("running (unpaused) timer survives reload and keeps counting", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("UniTold / FrameFusion / Signals & Systems").fill("Running reload");
-  await page.getByRole("button", { name: "Start clock" }).click();
+  await page.getByTestId("pick-statistics").click();
+  await page.getByLabel("Topic").fill("Running reload");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.waitForTimeout(1200);
   await page.reload();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
@@ -241,14 +244,15 @@ test("grid cells carry hover tooltips (title) and aria labels", async ({ page })
   expect(count).toBe(26 * 7);
 });
 
-test("focus session aborted early pays 0.5x", async ({ page }) => {
+test("sprint given up early pays 0.5x", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("UniTold / FrameFusion / Signals & Systems").fill("Focus test");
-  await page.getByRole("button", { name: "Focus 50′ · 1.5×" }).click();
-  await expect(page.getByText("FOCUS · 50 min", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "Abort — pays 0.5×" }).click();
+  await page.getByTestId("pick-statistics").click();
+  await page.getByLabel("Topic").fill("Focus test");
+  await page.getByRole("button", { name: "Sprint 50′" }).click();
+  await expect(page.getByText("Sprint · 50 min", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Give up sprint" }).click();
   await page.getByRole("button", { name: "It's real — keep it" }).click();
-  await expect(page.getByText("FOCUS ABORTED · 0.5×")).toBeVisible();
+  await expect(page.getByText("SPRINT GIVEN UP · 0.5×")).toBeVisible();
 });
 
 /* ---------- pages, insights and the bug fixes ---------- */
@@ -277,7 +281,7 @@ test("header shows today / week / month / all-time totals and links into insight
   const [today, , month, all] = [0, 1, 2, 3].map((i) => frames.getByRole("button").nth(i));
   await expect(today).toContainText("Today");
   await expect(today).toContainText("2h 00m");
-  await expect(today).toContainText("1h 30m focus");
+  await expect(today).toContainText("2h 00m focus in total");
   await expect(month).toContainText("2h 00m");
   await expect(all).toContainText("12h 00m");
 
@@ -317,8 +321,8 @@ test("insights: the honest read calls out missing focus and unverified time", as
   await seed(page, baseState([entry({ minutes: 60 }), entry({ minutes: 60, evidence: "" })]));
   await page.goto(`/#/insights/day/${dayKey(new Date())}`);
   const read = page.getByTestId("honest-read");
-  await expect(read).toContainText("No focus sessions");
-  await expect(read).toContainText("1h 00m (50%) has no evidence link");
+  await expect(read).toContainText("No sprints");
+  await expect(read).toContainText("1h 00m (50%) has no proof noted");
   // the day view lists that day's blocks
   await expect(page.getByText("seeded work")).toHaveCount(2);
 });
@@ -354,28 +358,33 @@ test("saving an entry with a cleared date is refused instead of corrupting it", 
   expect(dates).toEqual([dayKey(new Date())]);
 });
 
-test("filing a block without 'what shipped' explains why instead of doing nothing", async ({ page }) => {
+test("saving a block without a subject or a note explains why instead of doing nothing", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Log past block" }).click();
   await page.locator("#draft input").nth(3).fill("Manual project");
-  await page.getByRole("button", { name: "File it" }).click();
-  await expect(page.getByText(/Write one line about what shipped/)).toBeVisible();
+  await page.getByRole("button", { name: "Save block" }).click();
+  await expect(page.getByText("Pick a subject.")).toBeVisible();
+  await page.locator("#draft").getByTestId("pick-data-analytics").click();
+  await page.getByRole("button", { name: "Save block" }).click();
+  await expect(page.getByText(/Write one line about what you got done/)).toBeVisible();
 
-  await page.getByPlaceholder("Rewrote Stripe Connect payout webhook and deployed to prod").fill("Wrote the report");
+  await page.getByPlaceholder("Finished T2 questions 1–4, notes on the CLT").fill("Wrote the report");
   await page.locator('#draft input[type="time"]').fill("14:30");
-  await page.getByRole("button", { name: "File it" }).click();
+  await page.getByRole("button", { name: "Save block" }).click();
   await expect(page.getByText("Wrote the report")).toBeVisible();
   const e = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries[0], KEY);
   expect(e.started).toBe("14:30");
+  expect(e.subject).toBe("data-analytics");
   expect(new Date(e.startedAt).getHours()).toBe(14);
 });
 
 test("a running clock shows in the nav on other pages", async ({ page }) => {
   await page.goto("/");
-  await page.getByPlaceholder("UniTold / FrameFusion / Signals & Systems").fill("Background run");
-  await page.getByRole("button", { name: "Start clock" }).click();
+  await page.getByTestId("pick-statistics").click();
+  await page.getByLabel("Topic").fill("Background run");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("link", { name: "INSIGHTS" }).click();
-  await expect(page.getByTestId("running-pill")).toContainText("Background run");
+  await expect(page.getByTestId("running-pill")).toContainText("Statistics");
   await page.getByTestId("running-pill").click();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
 });
@@ -384,7 +393,7 @@ test("goals are editable and drive the daily goal bar", async ({ page }) => {
   await seed(page, baseState([entry({ minutes: 150 })], { dailyGoal: 2 }));
   await page.goto("/");
   await expect(page.getByText(/goal hit — 0h 30m over/)).toBeVisible();
-  await page.getByRole("button", { name: "edit" }).click();
+  await page.getByRole("button", { name: "settings" }).click();
   const goalInput = page.locator("input[step='0.5']");
   await goalInput.fill("5");
   await expect(page.getByText(/2h 30m to go/)).toBeVisible();
@@ -418,7 +427,7 @@ test("restore pasted data copied from another address's browser storage", async 
   await expect(page.getByText("Restored 2 blocks and 1 forest plot.")).toBeVisible();
 
   // settings come across into a fresh ledger; focus multiplier survives: 120min × 1.5 at €30/h = €90
-  await expect(page.getByText("DATALLAIN · €30/HR BASE", { exact: false })).toBeVisible();
+  await expect(page.getByText("Datallain · study & focus time", { exact: false })).toBeVisible();
   await page.reload();
   await page.goto("/#/insights/all");
   await expect(page.getByTestId("stat-worked")).toContainText("2h 45m");
@@ -499,4 +508,68 @@ test("backup reminder appears until you download a backup; version stamp is show
   await expect(reminder).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId("backup-reminder")).toHaveCount(0);
+});
+
+/* ---------- subjects: study vs other focus ---------- */
+
+test("old entries get a subject from their topic, and the migration is saved", async ({ page }) => {
+  await seed(
+    page,
+    baseState([
+      entry({ project: "Week 1, T1 STATISTICS", minutes: 60 }),
+      entry({ project: "Week 4 stats videos", minutes: 15 }),
+      entry({ project: "Monday Lecture Data Analytics Data Visualization", minutes: 40 }),
+      entry({ project: "org. behaviour", minutes: 20 }),
+      entry({ project: "Kickoff Ventures pitch", minutes: 30 }),
+      entry({ project: "Italian embassy forms", minutes: 25 }),
+    ])
+  );
+  await page.goto("/");
+  const subjects = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries.map((e) => e.subject), KEY);
+  expect(subjects).toEqual(["statistics", "statistics", "data-analytics", "org-behaviour", "kickoff", "embassy"]);
+
+  const totals = page.getByTestId("study-totals");
+  await expect(page.getByTestId("study-totals-study")).toHaveText("2h 15m");
+  await expect(page.getByTestId("study-totals-focus")).toHaveText("3h 10m");
+  await expect(totals.getByTestId("subject-total-statistics")).toContainText("1h 15m");
+  await expect(totals.getByTestId("subject-total-data-analytics")).toContainText("0h 40m");
+  await expect(totals.getByTestId("subject-total-org-behaviour")).toContainText("0h 20m");
+  await expect(totals.getByTestId("subject-total-kickoff")).toContainText("0h 30m");
+  await expect(page.getByTestId("lifetime")).toContainText("2h 15m");
+  await expect(page.getByTestId("lifetime")).toContainText("3h 10m");
+});
+
+test("number keys pick a subject; the block files under it", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
+  await page.keyboard.press("2");
+  await expect(page.getByTestId("pick-data-analytics")).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(page.getByTestId("running-subject")).toContainText("Data Analytics");
+  await page.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.getByPlaceholder("Finished T2 questions 1–4, notes on the CLT").fill("Read chapter 3");
+  await page.getByRole("button", { name: "Save block" }).click();
+  const e = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries[0], KEY);
+  expect(e.subject).toBe("data-analytics");
+  expect(e.project).toBe("Data Analytics");
+});
+
+test("an entry's subject can be changed from the list", async ({ page }) => {
+  await seed(page, baseState([entry({ project: "ANS Week2", output: "move me" })]));
+  await page.goto("/");
+  await page.getByText("move me").click();
+  await page.getByTestId("entry").getByTestId("pick-org-behaviour").click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByTestId("study-totals").getByTestId("subject-total-org-behaviour")).toContainText("1h 00m");
+});
+
+test("add a new subject in settings and it appears in the picker", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "settings" }).click();
+  await page.getByPlaceholder("e.g. Finance 101").fill("Corporate Finance");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByTestId("pick-corporate-finance")).toBeVisible();
+  await page.getByTestId("subject-row-embassy").getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByTestId("pick-embassy")).toHaveCount(0);
 });

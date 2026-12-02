@@ -35,7 +35,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
               ))}
               {bars.map((b) => {
                 const total = b.f + b.o;
-                const tip = `${b.label} — ${total ? fmtMin(total) : "nothing"}${b.f ? ` (focus ${fmtMin(b.f)})` : ""}${
+                const tip = `${b.label} — ${total ? fmtMin(total) : "nothing"}${b.f ? ` (sprints ${fmtMin(b.f)})` : ""}${
                   b.target ? ` · goal ${fmtMin(b.target)}` : ""
                 }`;
                 return (
@@ -101,8 +101,8 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
         </div>
       </div>
       <div style={{ display: "flex", gap: 14, marginTop: 10, fontSize: 11, color: C.inkSoft, flexWrap: "wrap" }}>
-        <Swatch color={C.gold} text="Focus sessions" />
-        <Swatch color={C.fill[3]} text="Other work" />
+        <Swatch color={C.gold} text="Sprints" />
+        <Swatch color={C.fill[3]} text="Regular blocks" />
         {hasTarget && (
           <span style={{ display: "flex", gap: 5, alignItems: "center" }}>
             <span style={{ width: 14, borderTop: `1.5px dashed ${C.red}` }} /> {targetLabel}
