@@ -1,4 +1,5 @@
-export const C = {
+// Colours are CSS variables (defined in index.css) so night mode is a single switch.
+const LIGHT = {
   paper: "#E6ECE2",
   paperDeep: "#DBE3D6",
   card: "#EFF3EC",
@@ -13,8 +14,59 @@ export const C = {
   ocean: "#C9D8DC",
   soil: "#CBB98F",
   forest: "#2F6B33",
-  fill: ["#DBE3D6", "#B6CBA9", "#87AD79", "#54844B", "#2A5A2E"],
 };
+const DARK = {
+  paper: "#141B18",
+  paperDeep: "#1C2521",
+  card: "#1A2320",
+  rule: "#3E4F47",
+  ruleFaint: "#2C3A34",
+  ink: "#E4EADF",
+  inkSoft: "#9DAEA4",
+  stamp: "#8FB0E3",
+  red: "#E58A7F",
+  gold: "#D9B860",
+  shadow: "#7F9187",
+  ocean: "#22343A",
+  soil: "#5C5137",
+  forest: "#7CC283",
+};
+const FILL_LIGHT = ["#DBE3D6", "#B6CBA9", "#87AD79", "#54844B", "#2A5A2E"];
+const FILL_DARK = ["#1F2A25", "#2E4A33", "#3F6B45", "#5A9461", "#86C98C"];
+
+const kebab = (k) => k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
+const vars = (pal, fill) =>
+  Object.entries(pal)
+    .map(([k, v]) => `--${kebab(k)}:${v};`)
+    .join("") + fill.map((v, i) => `--fill-${i}:${v};`).join("");
+
+/** CSS that defines every colour for light, dark and "follow the system". */
+export const THEME_CSS = `:root{${vars(LIGHT, FILL_LIGHT)}color-scheme:light}
+:root[data-theme="dark"]{${vars(DARK, FILL_DARK)}color-scheme:dark}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){${vars(DARK, FILL_DARK)}color-scheme:dark}}`;
+
+export const C = {
+  ...Object.fromEntries(Object.keys(LIGHT).map((k) => [k, `var(--${kebab(k)})`])),
+  fill: FILL_LIGHT.map((_, i) => `var(--fill-${i})`),
+};
+
+/** True when the page is currently drawn dark. */
+export const isDark = () =>
+  typeof document !== "undefined" &&
+  (document.documentElement.dataset.theme === "dark" ||
+    (document.documentElement.dataset.theme !== "light" && window.matchMedia?.("(prefers-color-scheme: dark)").matches));
+
+/** Subject colours are picked for paper; lift them a little at night so they stay readable. */
+export function nightColor(hex) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const mix = (c) => Math.round(c + (255 - c) * 0.45);
+  const r = mix(n >> 16),
+    g = mix((n >> 8) & 255),
+    b = mix(n & 255);
+  return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
 
 export const MONO = "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 export const DISP = "'Oswald', 'Arial Narrow', Impact, sans-serif";
