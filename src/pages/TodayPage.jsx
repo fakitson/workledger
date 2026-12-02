@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, DISP, big, btn, ghostBtn, h2, input, label, linkBtn, note } from "../theme";
 import { addDays, clockFmt, dayKey, fmtDay, fmtMin, hhmm, hrs, shiftKey, todayKey, weekStartKey } from "../lib/dates";
 import { dayFraction, isVerified, summarize } from "../lib/insights";
+import FocusView from "../components/FocusView";
 import EntryList from "../components/EntryList";
 import PlanPanel from "../components/PlanPanel";
 import Onboarding from "../components/Onboarding";
@@ -174,6 +175,7 @@ export default function TodayPage(p) {
         </div>
       )}
       <ReviewPrompt entries={entries} subjects={subjects} settings={settings} go={go} />
+      {!p.running && <BreakCard entries={entries} breakUntil={p.breakUntil} setBreakUntil={p.setBreakUntil} tick={p.tick} />}
       <Clock {...p} todayBy={todayBy} />
 
       <PlanPanel entries={entries} subjects={subjects} settings={settings} updateSettings={p.updateSettings} />
@@ -482,8 +484,12 @@ function Clock({
     Keyboard: idle → 1–9 pick a subject, S start, F 50′ sprint.
     Running → Space pause/resume, E end. Ignored while typing or while a block is being filed.
   */
+  const [bigClock, setBig] = useState(false);
+  useEffect(() => {
+    if (!running) setBig(false);
+  }, [!!running]);
   const keys = useRef({});
-  keys.current = { running, subjects, subjectField, setSubjectField, start, stop, pause, resume, inCooldown };
+  keys.current = { setBig, running, subjects, subjectField, setSubjectField, start, stop, pause, resume, inCooldown };
   useEffect(() => {
     const onKey = (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
@@ -497,6 +503,7 @@ function Clock({
           e.preventDefault();
           k.running.pausedAt ? k.resume() : k.pause();
         } else if (key === "e") k.stop();
+        else if (key === "z") k.setBig((b) => !b);
         return;
       }
       const n = Number(e.key);
@@ -519,6 +526,7 @@ function Clock({
     const topic = running.project && running.project !== subj.name ? running.project : "";
     return (
       <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}`, borderLeft: `8px solid ${subj.color}` }}>
+        {bigClock && <FocusView running={running} subject={subj} elapsedSec={elapsedSec} focusDone={focusDone} focusLeft={focusLeft} pause={pause} resume={resume} stop={stop} onClose={() => setBig(false)} />}
         <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
           {!running.pausedAt && <div className="pulse" style={{ width: 9, height: 9, background: subj.color, borderRadius: 9 }} />}
           {running.pausedAt && (
@@ -571,6 +579,9 @@ function Clock({
           <button style={btn(focusDone ? C.gold : C.ink, C.paper)} onClick={stop}>
             {running.mode === "focus" ? (focusDone ? "Finish sprint" : "Give up sprint") : "Stop"}
           </button>
+          <button data-testid="open-focus-view" title="Big clock, screen stays on" style={{ ...ghostBtn(C.inkSoft), padding: "8px 10px" }} onClick={() => setBig(true)}>
+            ⛶ big clock
+          </button>
         </div>
         {running.mode === "focus" && !focusDone && (
           <div style={{ fontSize: 11, color: C.red, marginTop: 8 }}>
@@ -579,7 +590,7 @@ function Clock({
         )}
         {hasKeyboard && (
           <div data-testid="key-hint" style={{ fontSize: 10, color: C.inkSoft, marginTop: 8, letterSpacing: "0.05em" }}>
-            keys: {running.mode === "normal" ? "space pause · " : ""}E end
+            keys: {running.mode === "normal" ? "space pause · " : ""}E end · Z big clock
           </div>
         )}
       </div>
@@ -629,6 +640,68 @@ function Clock({
           : "Pick what you're focusing on (or press 1–9), then Start."}
         {hasKeyboard && <span data-testid="key-hint"> Keys: 1–9 pick · S start · F 50′ sprint.</span>}
       </div>
+    </div>
+  );
+}
+
+/* After a solid block: offer a short break, then count it down. Ending it is a chime + notification (see App). */
+function BreakCard({ entries, breakUntil, setBreakUntil }) {
+  const [skipped, setSkipped] = useState(() => {
+    try {
+      return localStorage.getItem("wl:breakFor");
+    } catch {
+      return null;
+    }
+  });
+  const skip = (id) => {
+    setSkipped(id);
+    try {
+      localStorage.setItem("wl:breakFor", id);
+    } catch {}
+  };
+  const now = Date.now();
+  const last = entries.reduce((a, e) => (e.endedAt && (!a || e.endedAt > a.endedAt) ? e : a), null);
+  if (breakUntil && breakUntil > now) {
+    const left = Math.ceil((breakUntil - now) / 1000);
+    return (
+      <div data-testid="break-card" style={{ padding: "14px 20px", borderBottom: `1px solid ${C.rule}`, background: C.card, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ fontSize: 22 }}>☕</span>
+        <div style={{ flex: "1 1 160px" }}>
+          <div style={label}>On a break</div>
+          <div style={{ fontFamily: DISP, fontSize: 26, fontWeight: 600, lineHeight: 1.1 }}>{clockFmt(left).replace(/^00:/, "")}</div>
+        </div>
+        <button style={{ ...ghostBtn(C.inkSoft), padding: "6px 12px" }} onClick={() => setBreakUntil(breakUntil + 5 * 60000)}>
+          +5′
+        </button>
+        <button style={{ ...btn(C.ink, C.paper), padding: "6px 12px" }} onClick={() => setBreakUntil(null)}>
+          Back to it
+        </button>
+      </div>
+    );
+  }
+  if (!last || Number(last.minutes) < 25 || now - last.endedAt > 15 * 60000 || skipped === last.id) return null;
+  const suggest = Number(last.minutes) >= 80 ? 15 : Number(last.minutes) >= 45 ? 10 : 5;
+  return (
+    <div data-testid="break-offer" style={{ padding: "12px 20px", borderBottom: `1px solid ${C.rule}`, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <span style={{ fontSize: 13, flex: "1 1 200px" }}>
+        <b>{fmtMin(Number(last.minutes))} done.</b> Take a proper break, the timer will call you back.
+      </span>
+      {[5, 10, 15].map((m) => (
+        <button
+          key={m}
+          data-testid={`break-${m}`}
+          style={{ ...(m === suggest ? btn(C.stamp, C.paper) : ghostBtn(C.stamp, C.stamp)), padding: "6px 12px" }}
+          onClick={() => {
+            skip(last.id);
+            setBreakUntil(Date.now() + m * 60000);
+          }}
+        >
+          ☕ {m}′
+        </button>
+      ))}
+      <button style={{ ...linkBtn, color: C.inkSoft }} onClick={() => skip(last.id)}>
+        skip
+      </button>
     </div>
   );
 }

@@ -791,3 +791,32 @@ test("onboarding keeps a course you typed but didn't add, and your name", async 
   await expect(page.getByRole("radio", { name: /Biology/ })).toBeVisible();
   await expect(page.getByText("Sam · study", { exact: false })).toBeVisible();
 });
+
+test("big clock opens full screen and can stop the block", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/");
+  await page.getByTestId("pick-statistics").click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByTestId("open-focus-view").click();
+  await expect(page.getByTestId("focus-view")).toBeVisible();
+  await expect(page.getByTestId("focus-clock")).toHaveText(/^00:0\d$/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("focus-view")).toHaveCount(0);
+  await page.keyboard.press("z");
+  await expect(page.getByTestId("focus-view")).toBeVisible();
+  await page.getByTestId("focus-view").getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByTestId("focus-view")).toHaveCount(0);
+  await expect(page.getByText("This block is", { exact: false })).toBeVisible();
+});
+
+test("after a solid block, a break is offered and counts down", async ({ page }) => {
+  const now = Date.now();
+  await seed(page, baseState([entry({ minutes: 50, startedAt: now - 52 * 60000, endedAt: now - 60000 })]));
+  await page.goto("/");
+  await expect(page.getByTestId("break-offer")).toBeVisible();
+  await page.getByTestId("break-10").click();
+  await expect(page.getByTestId("break-card")).toContainText(/0?9:5\d|10:00/);
+  await page.getByRole("button", { name: "Back to it" }).click();
+  await expect(page.getByTestId("break-card")).toHaveCount(0);
+  await expect(page.getByTestId("break-offer")).toHaveCount(0);
+});
