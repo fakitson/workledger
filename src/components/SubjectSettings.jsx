@@ -4,12 +4,25 @@ import { fmtMin } from "../lib/dates";
 import { newSubject, subjectTotals } from "../lib/subjects";
 
 /* Add, rename, archive subjects, and switch them between study and other focus. */
+const arrow = { background: "none", border: "none", padding: "0 4px", fontSize: 9, lineHeight: 1.2, color: C.inkSoft, cursor: "pointer" };
+
 export default function SubjectSettings({ subjects, entries, onChange }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("study");
   const totals = useMemo(() => subjectTotals(entries, subjects).by, [entries, subjects]);
 
   const patch = (id, p) => onChange(subjects.map((s) => (s.id === id ? { ...s, ...p } : s)));
+  // swap with the neighbouring subject of the same kind (order = picker order and 1–9 keys)
+  const move = (id, dir) => {
+    const i = subjects.findIndex((x) => x.id === id);
+    const kindOf = (x) => (x.kind === "study" ? "study" : "focus");
+    let j = i + dir;
+    while (j >= 0 && j < subjects.length && kindOf(subjects[j]) !== kindOf(subjects[i])) j += dir;
+    if (j < 0 || j >= subjects.length) return;
+    const next = [...subjects];
+    [next[i], next[j]] = [next[j], next[i]];
+    onChange(next);
+  };
   const remove = (id) => onChange(subjects.filter((s) => s.id !== id));
   const add = () => {
     const n = name.trim();
@@ -18,11 +31,28 @@ export default function SubjectSettings({ subjects, entries, onChange }) {
     setName("");
   };
 
-  const row = (s) => {
+  const row = (s, i, list) => {
     const used = totals[s.id]?.min || 0;
     return (
       <div key={s.id} data-testid={`subject-row-${s.id}`} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "6px 0", borderTop: `1px dashed ${C.ruleFaint}` }}>
-        <span style={{ width: 12, height: 12, background: s.color, flexShrink: 0 }} />
+        <span style={{ display: "inline-flex", flexDirection: "column" }}>
+          <button aria-label={`Move ${s.name} up`} disabled={i === 0} onClick={() => move(s.id, -1)} style={{ ...arrow, opacity: i === 0 ? 0.25 : 1 }}>
+            ▲
+          </button>
+          <button aria-label={`Move ${s.name} down`} disabled={i === list.length - 1} onClick={() => move(s.id, 1)} style={{ ...arrow, opacity: i === list.length - 1 ? 0.25 : 1 }}>
+            ▼
+          </button>
+        </span>
+        <label title="Change colour" style={{ position: "relative", width: 22, height: 22, background: s.color, flexShrink: 0, cursor: "pointer", border: `1.5px solid ${C.ink}` }}>
+          <input
+            type="color"
+            data-testid={`subject-color-${s.id}`}
+            aria-label={`Colour of ${s.name}`}
+            value={/^#[0-9a-f]{6}$/i.test(s.color) ? s.color : "#000000"}
+            onChange={(e) => patch(s.id, { color: e.target.value })}
+            style={{ position: "absolute", inset: 0, opacity: 0, width: "100%", height: "100%", cursor: "pointer", border: "none", padding: 0 }}
+          />
+        </label>
         <input
           aria-label={`Name of ${s.name}`}
           style={{ ...input, flex: "1 1 160px", width: "auto", opacity: s.active ? 1 : 0.6 }}
