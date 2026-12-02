@@ -733,3 +733,16 @@ test("insights columns are coloured by subject", async ({ page }) => {
   const legend = page.getByText("Data Analytics", { exact: true });
   await expect(legend.first()).toBeVisible();
 });
+
+test("night mode toggle switches the palette and sticks after reload", async ({ page }) => {
+  await fresh(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const day = await bg();
+  await page.getByTestId("theme-toggle").click(); // auto -> night
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await bg()).not.toBe(day);
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+});

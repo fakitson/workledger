@@ -56,7 +56,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
                       position: "relative",
                       display: "flex",
                       flexDirection: "column-reverse",
-                      background: b.highlight ? "rgba(43,74,122,0.07)" : "none",
+                      background: b.highlight ? C.paperDeep : "none",
                       border: "none",
                       padding: 0,
                       cursor: onBar && b.drill ? "pointer" : "default",

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fetchRemote, hasPendingSync, lastSavedAt, loadState, planIsNewer, saveState } from "./storage";
-import { C, DISP, MONO, h2, input, label, linkBtn, note } from "./theme";
+import { C, DISP, MONO, h2, input, isDark, label, linkBtn, nightColor, note } from "./theme";
+import { applyTheme, readTheme } from "./lib/themePref";
 import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
 import { isVerified, records } from "./lib/insights";
 import { buildBank, download, statementMarkdown } from "./lib/statement";
@@ -68,6 +69,17 @@ export default function WorkLedger() {
   const [route, setRoute] = useState(parseHash);
   const [account, setAccount] = useState(null);
   const [toast, setToast] = useState(null);
+  const [theme, setTheme] = useState(readTheme);
+  const [dark, setDark] = useState(isDark);
+  useEffect(() => {
+    applyTheme(theme);
+    setDark(isDark());
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const on = () => setDark(isDark());
+    mq?.addEventListener?.("change", on);
+    return () => mq?.removeEventListener?.("change", on);
+  }, [theme]);
+  const cycleTheme = () => setTheme((t) => (t === "auto" ? (isDark() ? "light" : "dark") : t === "dark" ? "light" : "auto"));
   const first = useRef(true);
   const migrated = useRef(false);
 
@@ -190,7 +202,9 @@ export default function WorkLedger() {
   const focusDone = running?.mode === "focus" && elapsedSec >= running.targetMin * 60;
   const focusLeft = running?.mode === "focus" ? Math.max(0, running.targetMin * 60 - elapsedSec) : 0;
 
-  const subjects = useMemo(() => subjectsFrom(settings), [settings]);
+  const rawSubjects = useMemo(() => subjectsFrom(settings), [settings]);
+  // at night subject colours are lifted for contrast; the saved colours never change
+  const subjects = useMemo(() => (dark ? rawSubjects.map((x) => ({ ...x, color: nightColor(x.color) })) : rawSubjects), [rawSubjects, dark]);
   const subjIdx = useMemo(() => subjectIndex(subjects), [subjects]);
   const subjectName = (id) => subjIdx[id]?.name || "";
 
@@ -384,7 +398,10 @@ export default function WorkLedger() {
   if (!ready) return <div style={{ background: C.paper, color: C.inkSoft, fontFamily: MONO, padding: 40 }}>Opening the ledger…</div>;
 
   const updateSettings = (fn) => setSettings((st) => fn(st));
-  const setSubjects = (list) => setSettings((st) => ({ ...st, subjects: list }));
+  const setSubjects = (list) => {
+    const raw = Object.fromEntries(rawSubjects.map((x) => [x.id, x.color]));
+    setSettings((st) => ({ ...st, subjects: list.map((x) => (raw[x.id] ? { ...x, color: raw[x.id] } : x)) }));
+  };
   const pageProps = { entries, settings, subjects, updateSettings, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
 
   return (
@@ -398,6 +415,15 @@ export default function WorkLedger() {
               {settings.name ? `${settings.name} · ` : ""}study &amp; focus time
               <button onClick={() => setShowSettings((s) => !s)} style={{ ...linkBtn, marginLeft: 10 }}>
                 {showSettings ? "close settings" : "settings"}
+              </button>
+              <button
+                data-testid="theme-toggle"
+                onClick={cycleTheme}
+                title={`Theme: ${theme === "auto" ? "follows your device" : theme}. Tap to change.`}
+                aria-label={`Theme: ${theme}`}
+                style={{ ...linkBtn, marginLeft: 10 }}
+              >
+                {theme === "auto" ? "◐ auto" : theme === "dark" ? "☾ night" : "☀ day"}
               </button>
               {account?.configured &&
                 (account.isAnonymous ? (
@@ -431,7 +457,7 @@ export default function WorkLedger() {
           <div style={{ marginTop: 16, border: `1.5px solid ${C.ink}`, background: C.card, padding: "14px 16px" }}>
             <AccountPanel account={account} onChanged={refreshAccount} />
             <div style={{ height: account?.configured ? 20 : 0 }} />
-            <SubjectSettings subjects={subjects} entries={entries} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
+            <SubjectSettings subjects={subjects} entries={entries} onChange={setSubjects} />
             <div style={{ ...label, color: C.ink, marginTop: 20 }}>Goals &amp; wallet</div>
             <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 160px" }}>

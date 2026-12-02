@@ -2,6 +2,9 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
 import "./index.css";
+import { installTheme } from "./lib/themePref";
+
+installTheme();
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
