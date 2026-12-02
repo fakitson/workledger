@@ -37,6 +37,22 @@ const PAGES = [
 // pages reachable by link but not shown in the nav
 const HIDDEN_PAGES = ["subject"];
 
+/* A sign-in link that failed (expired, already used) comes back as #error=…&error_description=… */
+function readAuthError() {
+  const h = window.location.hash || "";
+  if (!/error_description=|error_code=/.test(h)) return "";
+  const q = new URLSearchParams(h.replace(/^#\/?/, ""));
+  const code = q.get("error_code") || "";
+  const desc = (q.get("error_description") || "").replace(/\+/g, " ");
+  try {
+    window.history.replaceState(null, "", window.location.pathname + "#/today");
+  } catch {}
+  return /expired|invalid/i.test(code + desc)
+    ? "That sign-in link has expired or was already used. Send yourself a fresh one; it only works once, for about an hour."
+    : desc || "Signing in didn't work. Try sending a new link.";
+}
+const AUTH_ERROR = readAuthError();
+
 function parseHash() {
   const parts = (window.location.hash || "").replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   const page = PAGES.some((p) => p.id === parts[0]) || HIDDEN_PAGES.includes(parts[0]) ? parts[0] : "today";
@@ -67,6 +83,7 @@ export default function WorkLedger() {
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [world, setWorld] = useState([]);
   const [route, setRoute] = useState(parseHash);
+  const [authError, setAuthError] = useState(AUTH_ERROR);
   const [account, setAccount] = useState(null);
   const [toast, setToast] = useState(null);
   const [theme, setTheme] = useState(readTheme);
@@ -595,6 +612,24 @@ export default function WorkLedger() {
         )}
       </nav>
 
+      {authError && (
+        <div data-testid="auth-error" role="alert" style={{ padding: "12px 20px", background: C.paperDeep, borderBottom: `2px solid ${C.red}`, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
+          <span style={{ flex: "1 1 240px" }}>{authError}</span>
+          <button
+            style={{ ...linkBtn, color: C.red }}
+            onClick={() => {
+              setAuthError("");
+              openAccount();
+            }}
+          >
+            send a new link
+          </button>
+          <button aria-label="dismiss" style={{ ...linkBtn, color: C.inkSoft }} onClick={() => setAuthError("")}>
+            ×
+          </button>
+        </div>
+      )}
+
       {draft && <DraftForm key={draft.id} draft={draft} setDraft={setDraft} onCommit={commit} money={money} subjects={subjects} />}
 
       {route.page === "today" && (
@@ -611,8 +646,8 @@ export default function WorkLedger() {
           setSubjectField={setSubjectField}
           onSubjectsChange={setSubjects}
           backdate={backdate}
-          onOnboarded={(list) => {
-            setSettings((st) => ({ ...st, subjects: list }));
+          onOnboarded={(list, name) => {
+            setSettings((st) => ({ ...st, subjects: list, ...(name ? { name } : {}) }));
             const first = list.find((x) => x.active);
             if (first) setSubjectField(first.id);
           }}

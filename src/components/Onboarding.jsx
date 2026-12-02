@@ -8,8 +8,11 @@ const FOCUS_IDEAS = ["Side project", "Job applications", "Admin & paperwork", "R
 export default function Onboarding({ onDone, onRestore }) {
   const [courses, setCourses] = useState([]);
   const [others, setOthers] = useState([]);
+  const courseList = courses;
+  const otherList = others;
   const [c, setC] = useState("");
   const [o, setO] = useState("");
+  const [name, setName] = useState("");
 
   const add = (list, set, val, clear) => {
     const v = val.trim();
@@ -17,12 +20,16 @@ export default function Onboarding({ onDone, onRestore }) {
     clear("");
   };
   const finish = () => {
+    // anything typed but not yet added still counts
+    const withTyped = (list, v) => (v.trim() && !list.some((x) => x.toLowerCase() === v.trim().toLowerCase()) ? [...list, v.trim()] : list);
+    const courses = withTyped(courseList, c);
+    const others = withTyped(otherList, o);
     let subjects = [];
     courses.forEach((n) => subjects.push(newSubject(n, "study", subjects)));
     subjects.push({ ...DEFAULT_SUBJECTS[0], active: courses.length === 0 });
     others.forEach((n) => subjects.push(newSubject(n, "focus", subjects)));
     subjects.push({ ...DEFAULT_SUBJECTS[1] });
-    onDone(subjects);
+    onDone(subjects, name.trim());
   };
   const chip = (text, onRemove) => (
     <span key={text} style={{ display: "inline-flex", alignItems: "center", gap: 6, border: `1.5px solid ${C.ink}`, background: C.card, padding: "5px 9px", fontSize: 13 }}>
@@ -39,6 +46,9 @@ export default function Onboarding({ onDone, onRestore }) {
       <div style={{ fontSize: 13, marginTop: 6, lineHeight: 1.5 }}>
         Workledger measures the time you spend focused, mainly on studying. Tell it what you're studying, and it'll keep a total for each course.
       </div>
+
+      <div style={{ ...label, marginTop: 14 }}>Your first name · optional</div>
+      <input data-testid="onboard-name" aria-label="Your first name" style={{ ...input, marginTop: 6, maxWidth: 240 }} value={name} placeholder="shows in the header" onChange={(e) => setName(e.target.value)} />
 
       <div style={{ ...label, color: C.stamp, marginTop: 16 }}>1 · Your courses</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>{courses.map((n) => chip(n, () => setCourses(courses.filter((x) => x !== n))))}</div>
@@ -77,7 +87,10 @@ export default function Onboarding({ onDone, onRestore }) {
 
       <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
         <button data-testid="onboard-done" style={{ ...btn(C.ink, C.paper), fontFamily: DISP }} onClick={finish}>
-          {courses.length ? `Start tracking ${courses.length} course${courses.length === 1 ? "" : "s"} →` : "Start tracking →"}
+          {(() => {
+            const n = courses.length + (c.trim() && !courses.some((x) => x.toLowerCase() === c.trim().toLowerCase()) ? 1 : 0);
+            return n ? `Start tracking ${n} course${n === 1 ? "" : "s"} →` : "Start tracking →";
+          })()}
         </button>
         <span style={note}>You can change all of this later in settings.</span>
       </div>
