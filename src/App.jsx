@@ -1,25 +1,29 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { loadState, saveState } from "./storage";
+import { fetchRemote, hasPendingSync, lastSavedAt, loadState, planIsNewer, saveState } from "./storage";
 import { C, DISP, MONO, h2, input, label, linkBtn, note } from "./theme";
 import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
 import { isVerified, records } from "./lib/insights";
 import { buildBank, download, statementMarkdown } from "./lib/statement";
 import { PLOT_PRICE_MIN } from "./lib/world";
 import { makeBackup, mergeBackup } from "./lib/backup";
-import { subjectIndex, subjectTotals, subjectsFrom, withSubjects } from "./lib/subjects";
+import { STARTER_SUBJECTS, subjectIndex, subjectTotals, subjectsFrom, withSubjects } from "./lib/subjects";
 import SubjectSettings from "./components/SubjectSettings";
+import AccountPanel from "./components/AccountPanel";
+import { getAccount } from "./storage";
 import DraftForm from "./components/DraftForm";
 import BackupPanel from "./components/BackupPanel";
 import TodayPage from "./pages/TodayPage";
 import InsightsPage from "./pages/InsightsPage";
 import LedgerPage from "./pages/LedgerPage";
 import WorldPage from "./pages/WorldPage";
+import ReviewPage from "./pages/ReviewPage";
 
 const CURRENCIES = { EUR: "€", USD: "$", GBP: "£", BRL: "R$" };
 export const DEFAULT_SETTINGS = { name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20 };
 
 const PAGES = [
   { id: "today", label: "Today" },
+  { id: "review", label: "Review" },
   { id: "insights", label: "Insights" },
   { id: "ledger", label: "Ledger" },
   { id: "world", label: "World" },
@@ -55,6 +59,7 @@ export default function WorkLedger() {
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [world, setWorld] = useState([]);
   const [route, setRoute] = useState(parseHash);
+  const [account, setAccount] = useState(null);
   const first = useRef(true);
   const migrated = useRef(false);
 
@@ -63,10 +68,16 @@ export default function WorkLedger() {
       const s = await loadState();
       if (s) {
         const fixed = repairEntries(s.entries);
-        migrated.current = Array.isArray(s.entries) && s.entries.some((e) => e && !e.subject);
+        migrated.current = !!s.needsSave || (Array.isArray(s.entries) && s.entries.some((e) => e && !e.subject));
         setEntries(fixed);
         setSubjectField(s.running?.subject || s.lastSubject || "");
-        setSettings({ ...DEFAULT_SETTINGS, ...(s.settings || {}) });
+        const st = { ...DEFAULT_SETTINGS, ...(s.settings || {}) };
+        // ledgers from before subjects were configurable keep the list they were sorted into
+        if (!Array.isArray(st.subjects) && fixed.length) {
+          st.subjects = STARTER_SUBJECTS;
+          migrated.current = true;
+        }
+        setSettings(st);
         setRunning(s.running || null);
         setProjectField(s.running?.project || s.lastProject || "");
         setWorld(Array.isArray(s.world) ? s.world : []);
@@ -89,11 +100,59 @@ export default function WorkLedger() {
   useEffect(() => {
     if (ready && entries.some((e) => !e.subject)) setEntries((list) => withSubjects(list));
   }, [entries, ready]);
+  // a brand-new ledger that got blocks by restoring skips onboarding: give it the subjects those blocks use
+  useEffect(() => {
+    if (!ready || !entries.length || Array.isArray(settings.subjects)) return;
+    const used = new Set(entries.map((e) => e.subject));
+    setSettings((st) => (Array.isArray(st.subjects) ? st : { ...st, subjects: STARTER_SUBJECTS.filter((x) => used.has(x.id)) }));
+  }, [entries, ready, settings.subjects]);
 
   useEffect(() => {
     const i = setInterval(() => setTick((t) => t + 1), running ? 1000 : 30000);
     return () => clearInterval(i);
   }, [running]);
+
+  const refreshAccount = () => getAccount().then(setAccount, () => setAccount(null));
+  useEffect(() => {
+    if (ready) refreshAccount();
+  }, [ready]);
+  const openAccount = () => {
+    setShowSettings(true);
+    setTimeout(() => document.getElementById("account")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
+
+  // pick up changes made elsewhere (another device, or Claude editing the plan) when the tab comes back
+  useEffect(() => {
+    if (!ready) return;
+    let busy = false;
+    const pull = async () => {
+      if (busy || document.visibilityState !== "visible" || hasPendingSync()) return;
+      busy = true;
+      try {
+        const r = await fetchRemote();
+        if (!r || hasPendingSync()) return;
+        if ((r.savedAt || 0) > lastSavedAt()) {
+          setEntries(repairEntries(r.entries));
+          setSettings((st) => ({ ...DEFAULT_SETTINGS, ...(r.settings || {}) }));
+          setWorld(Array.isArray(r.world) ? r.world : []);
+          setRunning((cur) => r.running ?? cur);
+        } else if (r.settings?.plan) {
+          setSettings((st) => (planIsNewer(r.settings.plan, st.plan) ? { ...st, plan: r.settings.plan } : st));
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    const onVis = () => pull();
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onVis);
+    const i = setInterval(pull, 120000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", onVis);
+      clearInterval(i);
+    };
+  }, [ready]);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
@@ -240,16 +299,19 @@ export default function WorkLedger() {
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const commit = () => {
+  const commit = (extra = {}) => {
     const minutes = Math.max(1, Math.round(Number(draft.minutes)) || 1);
     const e = {
       ...draft,
+      ...extra,
+      verified: true,
       minutes,
       project: draft.project.trim() || subjectName(draft.subject),
       output: draft.output.trim(),
       evidence: draft.evidence.trim(),
       suspect: false,
     };
+    if (e.mood == null) delete e.mood;
     if (draft.manual) {
       if (/^\d{2}:\d{2}$/.test(draft.started)) e.startedAt = new Date(`${draft.date}T${draft.started}:00`).getTime();
       else e.started = "—";
@@ -277,7 +339,9 @@ export default function WorkLedger() {
 
   if (!ready) return <div style={{ background: C.paper, color: C.inkSoft, fontFamily: MONO, padding: 40 }}>Opening the ledger…</div>;
 
-  const pageProps = { entries, settings, subjects, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
+  const updateSettings = (fn) => setSettings((st) => fn(st));
+  const setSubjects = (list) => setSettings((st) => ({ ...st, subjects: list }));
+  const pageProps = { entries, settings, subjects, updateSettings, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
 
   return (
     <div style={{ background: C.paper, color: C.ink, fontFamily: MONO, minHeight: "100%", padding: "0 0 48px" }}>
@@ -291,6 +355,16 @@ export default function WorkLedger() {
               <button onClick={() => setShowSettings((s) => !s)} style={{ ...linkBtn, marginLeft: 10 }}>
                 {showSettings ? "close settings" : "settings"}
               </button>
+              {account?.configured &&
+                (account.isAnonymous ? (
+                  <button data-testid="header-signin" onClick={openAccount} style={{ ...linkBtn, marginLeft: 10, color: C.gold }}>
+                    sync devices
+                  </button>
+                ) : (
+                  <span title={`Signed in as ${account.email}`} style={{ marginLeft: 10, color: C.forest }}>
+                    ☁ synced
+                  </span>
+                ))}
             </div>
           </div>
           <div data-testid="lifetime" style={{ display: "flex", gap: 22, textAlign: "right", flexWrap: "wrap" }}>
@@ -311,6 +385,8 @@ export default function WorkLedger() {
 
         {showSettings && (
           <div style={{ marginTop: 16, border: `1.5px solid ${C.ink}`, background: C.card, padding: "14px 16px" }}>
+            <AccountPanel account={account} onChanged={refreshAccount} />
+            <div style={{ height: account?.configured ? 20 : 0 }} />
             <SubjectSettings subjects={subjects} entries={entries} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
             <div style={{ ...label, color: C.ink, marginTop: 20 }}>Goals &amp; wallet</div>
             <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
@@ -455,6 +531,13 @@ export default function WorkLedger() {
           setProjectField={setProjectField}
           subjectField={subjectField}
           setSubjectField={setSubjectField}
+          onSubjectsChange={setSubjects}
+          onOnboarded={(list) => {
+            setSettings((st) => ({ ...st, subjects: list }));
+            const first = list.find((x) => x.active);
+            if (first) setSubjectField(first.id);
+          }}
+          openAccount={openAccount}
           topics={topics}
           start={start}
           pause={pause}
@@ -466,6 +549,7 @@ export default function WorkLedger() {
           onBackup={downloadBackup}
         />
       )}
+      {route.page === "review" && <ReviewPage {...pageProps} />}
       {route.page === "insights" && <InsightsPage {...pageProps} />}
       {route.page === "ledger" && (
         <LedgerPage

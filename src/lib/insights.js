@@ -16,7 +16,9 @@ import {
   todayKey,
 } from "./dates";
 
-export const isVerified = (e) => !!e.evidence?.trim();
+// Blocks saved since notes became optional are verified by being saved; older
+// ones count as verified when they carry a proof note.
+export const isVerified = (e) => e.verified === true || !!e.evidence?.trim();
 export const isFocus = (e) => e.mode === "focus" && (e.mult || 1) > 1;
 export const isAborted = (e) => e.mode === "focus" && (e.mult || 1) < 1;
 
@@ -99,6 +101,8 @@ export function summarize(entries, start, end) {
     pauses: 0,
     ratingSum: 0,
     ratingCount: 0,
+    moodSum: 0,
+    moodCount: 0,
     longest: null,
     firstStart: null,
     lastEnd: null,
@@ -129,6 +133,10 @@ export function summarize(entries, start, end) {
       s.abortedSessions++;
     }
     s.pauses += e.pauseCount || 0;
+    if (typeof e.mood === "number") {
+      s.moodSum += e.mood;
+      s.moodCount++;
+    }
     if (typeof e.rating === "number") {
       s.ratingSum += e.rating;
       s.ratingCount++;
@@ -448,6 +456,15 @@ export function honestRead(range, sum, prev, goal) {
         text: `Your peak window is ${hhmm(pk.start * 60)}–${hhmm((pk.start + 3) * 60)}: ${pct(pk.min / sum.knownStartMin)} of your timed focus lands there.`,
       });
     }
+  }
+
+  if (sum.moodCount >= 2) {
+    const avg = sum.moodSum / sum.moodCount;
+    const face = ["😩", "😕", "🙂", "😄", "🤩"][Math.min(4, Math.max(0, Math.round(avg) - 1))];
+    out.push({
+      tone: avg >= 3.5 ? "good" : avg < 2.5 ? "bad" : "neutral",
+      text: `Blocks felt ${face} on average (${avg.toFixed(1)}/5 over ${sum.moodCount} rated).`,
+    });
   }
 
   if (sum.ratingCount >= 2) {

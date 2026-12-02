@@ -42,7 +42,7 @@ export function statementMarkdown({ bank, settings, stats, sym }) {
           out += `**${dk}** — ${fmtMin(day.vMin)} (${sym}${((day.payMin / 60) * settings.rate).toFixed(2)})\n\n`;
           day.list.forEach((e) => {
             out += `- \`${fmtMin(e.minutes)}\` **${e.project}** — ${e.output}${
-              isVerified(e) ? ` · [evidence](${e.evidence.trim()})` : " · _unverified_"
+              e.evidence?.trim() ? ` · [evidence](${e.evidence.trim()})` : isVerified(e) ? " · _logged_" : " · _unverified_"
             }${typeof e.rating === "number" ? ` · ${e.rating}/10` : ""}\n`;
             if (e.reflection?.trim()) out += `  - _${e.reflection.trim()}_\n`;
           });

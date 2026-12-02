@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { C, DISP, label, note } from "../theme";
 import { fmtMin } from "../lib/dates";
+import { newSubject } from "../lib/subjects";
+import { input, linkBtn } from "../theme";
 
 /* Colored square + name. */
 export function SubjectTag({ subject, small = false }) {
@@ -19,7 +21,10 @@ export const pickable = (subjects, value) => subjects.filter((s) => s.active || 
   One-tap subject picker. Study subjects are big tiles, other focus is a row of
   smaller chips. `hotkeys` shows the 1–9 shortcut on each option.
 */
-export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hotkeys = false, compact = false }) {
+export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hotkeys = false, compact = false, onSubjectsChange = null }) {
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(null); // "study" | "focus" | null
+  const [name, setName] = useState("");
   const list = pickable(subjects, value);
   const study = list.filter((s) => s.kind === "study");
   const other = list.filter((s) => s.kind !== "study");
@@ -35,7 +40,7 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
         role="radio"
         aria-checked={on}
         data-testid={`pick-${s.id}`}
-        onClick={() => onChange(s.id)}
+        onClick={() => (editing ? archive(s) : onChange(s.id))}
         style={{
           textAlign: "left",
           cursor: "pointer",
@@ -58,7 +63,12 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
             {minutesBy[s.id] ? `${fmtMin(minutesBy[s.id])} today` : "not yet today"}
           </div>
         )}
-        {k && k <= 9 && (
+        {editing && (
+          <span aria-hidden style={{ position: "absolute", top: 2, right: 6, fontSize: 14, fontWeight: 600, color: on ? C.paper : C.red }}>
+            ×
+          </span>
+        )}
+        {!editing && k && k <= 9 && (
           <span aria-hidden style={{ position: "absolute", top: 4, right: 6, fontSize: 10, color: on ? C.paper : C.inkSoft, opacity: 0.8 }}>
             {k}
           </span>
@@ -67,20 +77,83 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
     );
   };
 
+  function archive(s) {
+    onSubjectsChange(subjects.map((x) => (x.id === s.id ? { ...x, active: false } : x)));
+    if (s.id === value) onChange("");
+  }
+  function add() {
+    const n = name.trim();
+    if (!n || !adding) return;
+    const existing = subjects.find((s) => s.name.toLowerCase() === n.toLowerCase());
+    if (existing) {
+      onSubjectsChange(subjects.map((x) => (x.id === existing.id ? { ...x, active: true } : x)));
+      onChange(existing.id);
+    } else {
+      const s = newSubject(n, adding, subjects);
+      onSubjectsChange([...subjects, s]);
+      onChange(s.id);
+    }
+    setName("");
+    setAdding(null);
+  }
+  const addChip = (kind) =>
+    onSubjectsChange && !editing ? (
+      adding === kind ? (
+        <span key="add" style={{ display: "inline-flex", gap: 6, alignItems: "center", border: `1.5px dashed ${C.ink}`, padding: "4px 8px", background: C.card, minWidth: 0 }}>
+          <input
+            autoFocus
+            data-testid={`new-subject-${kind}`}
+            aria-label={kind === "study" ? "New study subject" : "New focus category"}
+            style={{ ...input, width: 150, padding: "3px 2px" }}
+            value={name}
+            placeholder={kind === "study" ? "course name" : "e.g. Visa paperwork"}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") add();
+              if (e.key === "Escape") setAdding(null);
+            }}
+          />
+          <button type="button" style={{ ...linkBtn }} onClick={add}>
+            add
+          </button>
+          <button type="button" aria-label="cancel" style={{ ...linkBtn, color: C.inkSoft }} onClick={() => setAdding(null)}>
+            ×
+          </button>
+        </span>
+      ) : (
+        <button
+          key="add"
+          type="button"
+          data-testid={`add-subject-${kind}`}
+          onClick={() => {
+            setAdding(kind);
+            setName("");
+          }}
+          style={{ border: `1.5px dashed ${C.rule}`, background: "transparent", color: C.inkSoft, cursor: "pointer", fontFamily: DISP, fontSize: 12, letterSpacing: "0.1em", padding: "7px 12px" }}
+        >
+          + {kind === "study" ? "COURSE" : "NEW"}
+        </button>
+      )
+    ) : null;
+
   return (
     <div role="radiogroup" aria-label="Subject">
-      {study.length > 0 && (
-        <>
-          <div style={{ ...label, color: C.stamp, marginBottom: 6 }}>Study</div>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit,minmax(${compact ? 130 : 150}px,1fr))`, gap: 8 }}>{study.map((s) => option(s, true))}</div>
-        </>
-      )}
-      {other.length > 0 && (
-        <>
-          <div style={{ ...label, marginTop: 12, marginBottom: 6 }}>Other focus</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{other.map((s) => option(s, false))}</div>
-        </>
-      )}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
+        <div style={{ ...label, color: C.stamp }}>Study</div>
+        {onSubjectsChange && (
+          <button type="button" data-testid="edit-subjects" style={{ ...linkBtn, color: editing ? C.red : C.stamp }} onClick={() => setEditing((x) => !x)}>
+            {editing ? "done" : "edit list"}
+          </button>
+        )}
+      </div>
+      {editing && <div style={{ fontSize: 11, color: C.red, marginBottom: 6 }}>Tap one to archive it. Its history stays; bring it back under settings.</div>}
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit,minmax(${compact ? 130 : 150}px,1fr))`, gap: 8 }}>{study.map((s) => option(s, true))}</div>
+      {onSubjectsChange && !editing && <div style={{ marginTop: 8 }}>{addChip("study")}</div>}
+      <div style={{ ...label, marginTop: 12, marginBottom: 6 }}>Other focus</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "stretch" }}>
+        {other.map((s) => option(s, false))}
+        {addChip("focus")}
+      </div>
     </div>
   );
 }
