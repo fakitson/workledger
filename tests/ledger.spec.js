@@ -772,3 +772,22 @@ test("a run of focus days shows a streak", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("streak-chip")).toContainText("3 days");
 });
+
+test("an expired sign-in link explains itself instead of failing silently", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired");
+  await expect(page.getByTestId("auth-error")).toContainText("expired");
+  await expect(page).toHaveURL(/#\/today$/);
+});
+
+test("onboarding keeps a course you typed but didn't add, and your name", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/");
+  await page.getByTestId("onboard-name").fill("Sam");
+  await page.getByTestId("onboard-course").fill("Biology");
+  await expect(page.getByTestId("onboard-done")).toContainText("1 course");
+  await page.getByTestId("onboard-done").click();
+  await expect(page.getByRole("radio", { name: /Biology/ })).toBeVisible();
+  await expect(page.getByText("Sam · study", { exact: false })).toBeVisible();
+});
