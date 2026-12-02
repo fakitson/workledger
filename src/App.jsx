@@ -516,7 +516,7 @@ export default function WorkLedger() {
           <div style={{ marginTop: 16, border: `1.5px solid ${C.ink}`, background: C.card, padding: "14px 16px" }}>
             <AccountPanel account={account} onChanged={refreshAccount} />
             <div style={{ height: account?.configured ? 20 : 0 }} />
-            <SubjectSettings subjects={subjects} entries={entries} onChange={setSubjects} />
+            <SubjectSettings subjects={rawSubjects} entries={entries} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
             <div style={{ ...label, color: C.ink, marginTop: 20 }}>Goals &amp; wallet</div>
             <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 160px" }}>

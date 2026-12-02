@@ -849,3 +849,15 @@ test("Today suggests what to study next from a close exam", async ({ page }) => 
   await expect(page.getByTestId("pick-data-analytics")).toHaveAttribute("aria-checked", "true");
   await expect(chip).toHaveCount(0);
 });
+
+test("subjects can be reordered and recoloured in settings", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/");
+  const firstPick = () => page.locator('[role="radiogroup"] [role="radio"]').first();
+  await expect(firstPick()).toHaveAttribute("data-testid", "pick-statistics");
+  await page.getByRole("button", { name: "settings" }).click();
+  await page.getByRole("button", { name: "Move Data Analytics up" }).click();
+  await expect(firstPick()).toHaveAttribute("data-testid", "pick-data-analytics");
+  await page.getByTestId("subject-color-statistics").fill("#ff0000");
+  await expect(page.getByTestId("subject-row-statistics").locator("label").first()).toHaveCSS("background-color", "rgb(255, 0, 0)");
+});
