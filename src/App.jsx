@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { fetchRemote, hasPendingSync, lastSavedAt, loadState, planIsNewer, saveState } from "./storage";
+import { fetchRemote, getSyncStatus, hasPendingSync, lastSavedAt, loadState, onSyncStatus, planIsNewer, saveState } from "./storage";
 import { C, DISP, MONO, h2, input, isDark, label, linkBtn, nightColor, note } from "./theme";
 import { applyTheme, readTheme } from "./lib/themePref";
 import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
@@ -15,6 +15,7 @@ import DraftForm, { MOODS } from "./components/DraftForm";
 import Toast from "./components/Toast";
 import { askToNotify, buzz, chime, keepAwake, notify, primeAudio } from "./lib/alerts";
 import BackupPanel from "./components/BackupPanel";
+import { entriesCsv } from "./lib/csv";
 import TodayPage from "./pages/TodayPage";
 import InsightsPage from "./pages/InsightsPage";
 import LedgerPage from "./pages/LedgerPage";
@@ -84,6 +85,8 @@ export default function WorkLedger() {
   const [world, setWorld] = useState([]);
   const [route, setRoute] = useState(parseHash);
   const [authError, setAuthError] = useState(AUTH_ERROR);
+  const [sync, setSync] = useState(getSyncStatus);
+  useEffect(() => onSyncStatus(setSync), []);
   const [breakUntil, setBreakUntilRaw] = useState(() => {
     try {
       const v = Number(localStorage.getItem("wl:break")) || null;
@@ -475,16 +478,22 @@ export default function WorkLedger() {
               >
                 {theme === "auto" ? "auto theme" : theme === "dark" ? "☾ night" : "☀ day"}
               </button>
-              {account?.configured &&
+              {account?.configured && (sync === "offline" || sync === "error") ? (
+                <span data-testid="sync-status" title="Everything is saved on this device and will upload when the connection is back." style={{ marginLeft: 10, color: C.gold }}>
+                  {sync === "offline" ? "⚠ offline · saved here" : "⚠ not synced yet · retrying"}
+                </span>
+              ) : (
+                account?.configured &&
                 (account.isAnonymous ? (
                   <button data-testid="header-signin" onClick={openAccount} style={{ ...linkBtn, marginLeft: 10, color: C.gold }}>
                     sync devices
                   </button>
                 ) : (
-                  <span title={`Signed in as ${account.email}`} style={{ marginLeft: 10, color: C.forest }}>
-                    ☁ synced
+                  <span data-testid="sync-status" title={`Signed in as ${account.email}`} style={{ marginLeft: 10, color: C.forest }}>
+                    {sync === "saving" ? "☁ saving…" : "☁ synced"}
                   </span>
-                ))}
+                ))
+              )}
             </div>
           </div>
           <div data-testid="lifetime" style={{ display: "flex", gap: 22, textAlign: "right", flexWrap: "wrap" }}>
@@ -706,7 +715,7 @@ export default function WorkLedger() {
           {...pageProps}
           onLogOn={manual}
           onExport={exportStatement}
-          backup={<BackupPanel entries={entries} settings={settings} onRestore={restoreBackup} onDownload={downloadBackup} />}
+          backup={<BackupPanel entries={entries} settings={settings} onRestore={restoreBackup} onDownload={downloadBackup} onCsv={() => download(`workledger-${new Date().toISOString().slice(0, 10)}.csv`, entriesCsv(entries, rawSubjects), "text/csv")} />}
         />
       )}
       {route.page === "world" && <WorldPage world={world} setWorld={setWorld} walletMin={walletMin} money={money} />}

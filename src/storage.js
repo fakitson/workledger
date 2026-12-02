@@ -109,9 +109,48 @@ const stamp = (x) => (x && typeof x.updatedAt === "string" ? Date.parse(x.update
 /** True when plan `a` was updated after plan `b`. */
 export const planIsNewer = (a, b) => stamp(a) > stamp(b);
 
+/* ---------- sync status: "ok" | "saving" | "offline" | "error" ---------- */
+let syncStatus = "ok";
+const syncListeners = new Set();
+function setSyncStatus(st) {
+  if (st === syncStatus) return;
+  syncStatus = st;
+  syncListeners.forEach((fn) => fn(st));
+}
+export const getSyncStatus = () => syncStatus;
+export function onSyncStatus(fn) {
+  syncListeners.add(fn);
+  return () => syncListeners.delete(fn);
+}
+let retryTimer = null;
+function scheduleRetry(state) {
+  // keep the failed state unless something newer is already queued
+  if (!pendingState) pendingState = state;
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    flushRemote();
+  }, 30000);
+}
+
 async function pushRemote(state) {
-  const userId = await ensureUserId();
-  if (!userId) return;
+  setSyncStatus("saving");
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  if (offline) {
+    setSyncStatus("offline");
+    return scheduleRetry(state);
+  }
+  let userId;
+  try {
+    userId = await ensureUserId();
+  } catch {
+    userId = null;
+  }
+  if (!userId) {
+    userIdPromise = null; // try signing in again next time
+    setSyncStatus("error");
+    return scheduleRetry(state);
+  }
   const row = stateToRow(state, userId);
   // never clobber a plan that was edited from outside after this tab last saw it
   try {
@@ -121,8 +160,18 @@ async function pushRemote(state) {
   } catch {
     /* best effort */
   }
-  const { error } = await supabase.from("ledger").upsert(row, { onConflict: "user_id" });
-  if (error) console.error("supabase save failed", error);
+  let error;
+  try {
+    ({ error } = await supabase.from("ledger").upsert(row, { onConflict: "user_id" }));
+  } catch (e) {
+    error = e;
+  }
+  if (error) {
+    console.error("supabase save failed", error);
+    setSyncStatus(typeof navigator !== "undefined" && navigator.onLine === false ? "offline" : "error");
+    return scheduleRetry(state);
+  }
+  if (!pendingState) setSyncStatus("ok");
 }
 
 function flushRemote() {
@@ -141,6 +190,8 @@ if (typeof document !== "undefined") {
     if (document.visibilityState === "hidden") flushRemote();
   });
   window.addEventListener("pagehide", flushRemote);
+  window.addEventListener("online", () => flushRemote());
+  window.addEventListener("offline", () => pendingState && setSyncStatus("offline"));
 }
 
 /* ---------- public api ---------- */
@@ -270,6 +321,7 @@ export async function saveState(state) {
   writeLocal(stamped);
   if (!supabase) return;
   pendingState = stamped;
+  if (syncStatus === "ok") setSyncStatus("saving");
   if (!syncTimer) {
     syncTimer = setTimeout(() => {
       syncTimer = null;
