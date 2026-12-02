@@ -3,7 +3,11 @@ import { C, DISP, label } from "../theme";
 import { fmtMin } from "../lib/dates";
 
 /* Stacked focus / other-work columns with an optional per-bar goal marker. */
-export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal" }) {
+// With `subjects`, columns stack by subject colour; otherwise sprint vs regular time.
+export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal", subjects = null }) {
+  const order = subjects ? subjects.map((s) => s.id) : [];
+  const colorOf = (id) => subjects?.find((s) => s.id === id)?.color || C.shadow;
+  const present = subjects ? subjects.filter((s) => bars.some((b) => b.by && b.by[s.id] > 0)) : [];
   const peak = Math.max(60, ...bars.map((b) => Math.max(b.f + b.o, b.target || 0)));
   const topH = Math.ceil(peak / 60);
   const step = topH <= 6 ? 1 : topH <= 12 ? 2 : Math.ceil(topH / 5);
@@ -35,7 +39,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
               ))}
               {bars.map((b) => {
                 const total = b.f + b.o;
-                const tip = `${b.label} — ${total ? fmtMin(total) : "nothing"}${b.f ? ` (sprints ${fmtMin(b.f)})` : ""}${
+                const tip = `${b.label} — ${total ? fmtMin(total) : "nothing"}${subjects && b.by ? Object.entries(b.by).filter(([, v]) => v > 0).map(([id, v]) => ` · ${subjects.find((s) => s.id === id)?.name || "Unsorted"} ${fmtMin(v)}`).join("") : b.f ? ` (sprints ${fmtMin(b.f)})` : ""}${
                   b.target ? ` · goal ${fmtMin(b.target)}` : ""
                 }`;
                 return (
@@ -59,8 +63,16 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
                       opacity: 1,
                     }}
                   >
-                    <div style={{ height: `${(b.f / scale) * 100}%`, background: C.gold, flexShrink: 0 }} />
-                    <div style={{ height: `${(b.o / scale) * 100}%`, background: C.fill[3], flexShrink: 0 }} />
+                    {subjects && b.by ? (
+                      Object.entries(b.by)
+                        .sort((x, y) => (order.indexOf(x[0]) + 999) % 999 - (order.indexOf(y[0]) + 999) % 999)
+                        .map(([id, v]) => <div key={id} style={{ height: `${(v / scale) * 100}%`, background: colorOf(id), flexShrink: 0 }} />)
+                    ) : (
+                      <>
+                        <div style={{ height: `${(b.f / scale) * 100}%`, background: C.gold, flexShrink: 0 }} />
+                        <div style={{ height: `${(b.o / scale) * 100}%`, background: C.fill[3], flexShrink: 0 }} />
+                      </>
+                    )}
                     {b.future && <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, borderTop: `1px dashed ${C.rule}` }} />}
                     {b.target > 0 && (
                       <div
@@ -101,8 +113,14 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
         </div>
       </div>
       <div style={{ display: "flex", gap: 14, marginTop: 10, fontSize: 11, color: C.inkSoft, flexWrap: "wrap" }}>
-        <Swatch color={C.gold} text="Sprints" />
-        <Swatch color={C.fill[3]} text="Regular blocks" />
+        {subjects ? (
+          present.map((s) => <Swatch key={s.id} color={s.color} text={s.name} />)
+        ) : (
+          <>
+            <Swatch color={C.gold} text="Sprints" />
+            <Swatch color={C.fill[3]} text="Regular blocks" />
+          </>
+        )}
         {hasTarget && (
           <span style={{ display: "flex", gap: 5, alignItems: "center" }}>
             <span style={{ width: 14, borderTop: `1.5px dashed ${C.red}` }} /> {targetLabel}

@@ -694,3 +694,42 @@ test("the app is installable: manifest and icons are served", async ({ page, req
   expect(m.display).toBe("standalone");
   for (const icon of m.icons) expect((await request.get(icon.src)).ok()).toBeTruthy();
 });
+
+/* ---------- round 4: subject pages, stamps, backdating ---------- */
+
+test("tapping a subject total opens its page", async ({ page }) => {
+  await seed(page, baseState([entry({ project: "Week 1 STATISTICS", minutes: 90 }), entry({ project: "Week 2 stats", minutes: 30, date: dayKey(addDays(new Date(), -8)) })]));
+  await page.goto("/");
+  await page.getByTestId("study-totals").getByTestId("subject-total-statistics").click();
+  await expect(page).toHaveURL(/#\/subject\/statistics$/);
+  await expect(page.getByTestId("subject-all")).toHaveText("2h 00m");
+  await expect(page.getByTestId("subject-page")).toContainText("★ 1h");
+  await expect(page.getByTestId("subject-page")).toContainText("Week 2 stats");
+});
+
+test("crossing an hour stamp says so", async ({ page }) => {
+  await seed(page, baseState([entry({ project: "Week 1 STATISTICS", minutes: 59, date: dayKey(addDays(new Date(), -1)) })]));
+  await page.goto("/");
+  await page.getByTestId("pick-statistics").click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.getByTestId("close-mood-3").click();
+  await expect(page.getByTestId("toast")).toContainText("★ 1h of Statistics reached!");
+});
+
+test("forgot to start: +15′ moves the clock back", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/");
+  await page.getByTestId("pick-statistics").click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByTestId("backdate-15").click();
+  await expect(page.getByText(/^00:15:0\d$/)).toBeVisible();
+});
+
+test("insights columns are coloured by subject", async ({ page }) => {
+  await seed(page, baseState([entry({ project: "Week 1 STATISTICS" }), entry({ project: "Data Analytics lab" })]));
+  await page.goto(`/#/insights/week/${dayKey(new Date())}`);
+  const legend = page.getByText("Data Analytics", { exact: true });
+  await expect(legend.first()).toBeVisible();
+});

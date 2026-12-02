@@ -205,6 +205,7 @@ export default function TodayPage(p) {
           </div>
         </div>
         <SubjectBreakdown
+          onPick={(id) => go(`/subject/${id}`)}
           testId="study-totals"
           totals={totals}
           subjects={subjects}
@@ -472,6 +473,7 @@ function Clock({
   topics,
   todayBy,
   onSubjectsChange,
+  backdate,
 }) {
   const idx = useMemo(() => subjectIndex(subjects), [subjects]);
   const picked = idx[subjectField];
@@ -526,6 +528,16 @@ function Clock({
               running.pauseCount > 0 && <div style={{ fontSize: 12, color: C.inkSoft, marginTop: 2 }}>paused ×{running.pauseCount}</div>
             )}
           </div>
+          {running.mode === "normal" && backdate && (
+            <span style={{ display: "inline-flex", gap: 4, alignItems: "center" }} title="Forgot to start the clock? Add the minutes you already did.">
+              <span style={{ fontSize: 10, color: C.inkSoft }}>forgot?</span>
+              {[5, 15].map((m) => (
+                <button key={m} data-testid={`backdate-${m}`} style={{ ...ghostBtn(C.inkSoft), padding: "4px 8px" }} onClick={() => backdate(m)}>
+                  +{m}′
+                </button>
+              ))}
+            </span>
+          )}
           {running.mode === "normal" &&
             (running.pausedAt ? (
               <button style={btn(C.stamp, C.paper)} onClick={resume}>

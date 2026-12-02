@@ -71,3 +71,17 @@ a:focus-visible {
     opacity: 0.35;
   }
 }
+
+/* phones: a shorter header so the clock is close to the top */
+@media (max-width: 600px) {
+  .frames .f-month,
+  .frames .f-all {
+    display: none;
+  }
+  .frames {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  .lifetime-num {
+    font-size: 30px !important;
+  }
+}
