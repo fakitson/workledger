@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
+import { STARTER_SUBJECTS } from "../src/lib/subjects.js";
 
 const KEY = "worklog:v1";
 
@@ -28,6 +29,10 @@ const entry = (over) => ({
   ...over,
 });
 
+/** An empty ledger that already has the starter subjects (skips onboarding). */
+const fresh = (page) =>
+  seed(page, { entries: [], settings: { name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20, subjects: STARTER_SUBJECTS }, running: null, lastProject: "", world: [] });
+
 /** Seed app state; the guard keeps reloads from clobbering in-test updates. */
 async function seed(page, state) {
   await page.addInitScript(
@@ -39,6 +44,7 @@ async function seed(page, state) {
 }
 
 test("start, pause, resume, stop a block; accidental-start guard; file with evidence", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await page.getByTestId("pick-statistics").click();
   await page.getByLabel("Topic").fill("Prod migration");
@@ -62,16 +68,18 @@ test("start, pause, resume, stop a block; accidental-start guard; file with evid
   await page.getByRole("button", { name: "It's real — keep it" }).click();
 
   // file it with evidence
-  await expect(page.getByText("Block finished — what did you get done?")).toBeVisible();
-  await page.getByPlaceholder("Finished T2 questions 1–4, notes on the CLT").fill("Tested the timer");
-  await page.getByPlaceholder("where the work lives: Notebook, a doc link, a submission").fill("https://example.com/pr/1");
+  await expect(page.getByTestId("draft-headline")).toContainText("of Statistics");
+  await page.getByRole("button", { name: "+ add a note or change details" }).click();
+  await page.getByPlaceholder("anything worth remembering, a word is fine").fill("Tested the timer");
+  await page.getByPlaceholder("a link, or 'Notebook'").fill("https://example.com/pr/1");
   await page.getByRole("button", { name: "Save block" }).click();
 
   await expect(page.getByText("Tested the timer")).toBeVisible();
-  await expect(page.getByText("VERIFIED ↗").first()).toBeVisible();
+  await expect(page.getByText("PROOF ↗").first()).toBeVisible();
 });
 
 test("paused timer survives closing the app (reload) in paused state with frozen clock", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await page.getByTestId("pick-statistics").click();
   await page.getByLabel("Topic").fill("Persistence check");
@@ -91,6 +99,7 @@ test("paused timer survives closing the app (reload) in paused state with frozen
 });
 
 test("running (unpaused) timer survives reload and keeps counting", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await page.getByTestId("pick-statistics").click();
   await page.getByLabel("Topic").fill("Running reload");
@@ -245,6 +254,7 @@ test("grid cells carry hover tooltips (title) and aria labels", async ({ page })
 });
 
 test("sprint given up early pays 0.5x", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await page.getByTestId("pick-statistics").click();
   await page.getByLabel("Topic").fill("Focus test");
@@ -358,17 +368,16 @@ test("saving an entry with a cleared date is refused instead of corrupting it", 
   expect(dates).toEqual([dayKey(new Date())]);
 });
 
-test("saving a block without a subject or a note explains why instead of doing nothing", async ({ page }) => {
+test("logging a past block asks for a subject but not for a note", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await page.getByRole("button", { name: "Log past block" }).click();
   await page.locator("#draft input").nth(3).fill("Manual project");
   await page.getByRole("button", { name: "Save block" }).click();
   await expect(page.getByText("Pick a subject.")).toBeVisible();
   await page.locator("#draft").getByTestId("pick-data-analytics").click();
-  await page.getByRole("button", { name: "Save block" }).click();
-  await expect(page.getByText(/Write one line about what you got done/)).toBeVisible();
 
-  await page.getByPlaceholder("Finished T2 questions 1–4, notes on the CLT").fill("Wrote the report");
+  await page.getByPlaceholder("anything worth remembering, a word is fine").fill("Wrote the report");
   await page.locator('#draft input[type="time"]').fill("14:30");
   await page.getByRole("button", { name: "Save block" }).click();
   await expect(page.getByText("Wrote the report")).toBeVisible();
@@ -379,6 +388,7 @@ test("saving a block without a subject or a note explains why instead of doing n
 });
 
 test("a running clock shows in the nav on other pages", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await page.getByTestId("pick-statistics").click();
   await page.getByLabel("Topic").fill("Background run");
@@ -415,6 +425,7 @@ const oldVersionState = () => ({
 });
 
 test("restore pasted data copied from another address's browser storage", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await expect(page.getByTestId("empty-hint")).toBeVisible();
   await page.getByRole("button", { name: "Restore my history →" }).click();
@@ -540,6 +551,7 @@ test("old entries get a subject from their topic, and the migration is saved", a
 });
 
 test("number keys pick a subject; the block files under it", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Start", exact: true })).toBeDisabled();
   await page.keyboard.press("2");
@@ -548,11 +560,14 @@ test("number keys pick a subject; the block files under it", async ({ page }) =>
   await expect(page.getByTestId("running-subject")).toContainText("Data Analytics");
   await page.getByRole("button", { name: "Stop" }).click();
   await page.getByRole("button", { name: "It's real — keep it" }).click();
-  await page.getByPlaceholder("Finished T2 questions 1–4, notes on the CLT").fill("Read chapter 3");
-  await page.getByRole("button", { name: "Save block" }).click();
+  // one tap on a face saves the block
+  await page.getByTestId("close-mood-4").click();
+  await expect(page.locator("#draft")).toHaveCount(0);
   const e = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries[0], KEY);
   expect(e.subject).toBe("data-analytics");
   expect(e.project).toBe("Data Analytics");
+  expect(e.mood).toBe(4);
+  expect(e.verified).toBe(true);
 });
 
 test("an entry's subject can be changed from the list", async ({ page }) => {
@@ -565,6 +580,7 @@ test("an entry's subject can be changed from the list", async ({ page }) => {
 });
 
 test("add a new subject in settings and it appears in the picker", async ({ page }) => {
+  await fresh(page);
   await page.goto("/");
   await page.getByRole("button", { name: "settings" }).click();
   await page.getByPlaceholder("e.g. Finance 101").fill("Corporate Finance");
@@ -572,4 +588,73 @@ test("add a new subject in settings and it appears in the picker", async ({ page
   await expect(page.getByTestId("pick-corporate-finance")).toBeVisible();
   await page.getByTestId("subject-row-embassy").getByRole("button", { name: "Archive" }).click();
   await expect(page.getByTestId("pick-embassy")).toHaveCount(0);
+});
+
+/* ---------- onboarding, quick subjects, reviews, plan ---------- */
+
+test("a brand-new ledger asks for your courses, then the picker shows them", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("onboarding")).toBeVisible();
+  await page.getByTestId("onboard-course").fill("Linear Algebra");
+  await page.keyboard.press("Enter");
+  await page.getByTestId("onboard-course").fill("History");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "+ Side project" }).click();
+  await page.getByTestId("onboard-done").click();
+  await expect(page.getByTestId("onboarding")).toHaveCount(0);
+  await expect(page.getByTestId("pick-linear-algebra")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("pick-history")).toBeVisible();
+  await expect(page.getByTestId("pick-side-project")).toBeVisible();
+  await expect(page.getByTestId("pick-statistics")).toHaveCount(0);
+  const subs = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).settings.subjects.map((x) => x.id), KEY);
+  expect(subs).toEqual(["linear-algebra", "history", "other-study", "side-project", "other-focus"]);
+});
+
+test("add and archive focus categories right in the picker", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/");
+  await page.getByTestId("add-subject-focus").click();
+  await page.getByTestId("new-subject-focus").fill("Visa paperwork");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("pick-visa-paperwork")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("edit-subjects").click();
+  await page.getByTestId("pick-embassy").click();
+  await page.getByTestId("edit-subjects").click();
+  await expect(page.getByTestId("pick-embassy")).toHaveCount(0);
+  await expect(page.getByTestId("pick-kickoff")).toBeVisible();
+});
+
+test("daily review: four taps file the day", async ({ page }) => {
+  await seed(page, baseState([entry({ project: "Week 4 stats videos", minutes: 80 })]));
+  await page.goto("/#/review");
+  await expect(page.getByTestId("review-daily")).toBeVisible();
+  await page.getByTestId("mood-4").click();
+  // each tap moves to the next card
+  await page.getByTestId("energy-charged").click();
+  await page.getByTestId("mvp-statistics").click();
+  await page.getByTestId("tomorrow-data-analytics").click();
+  await page.getByRole("button", { name: "File the day ✓" }).click(); // the word is optional
+  await expect(page.getByTestId("review-stamp")).toBeVisible();
+  const r = await page.evaluate((k) => Object.values(JSON.parse(localStorage.getItem(k)).settings.reviews.daily)[0], KEY);
+  expect(r.mood).toBe(4);
+  expect(r.tomorrow).toBe("data-analytics");
+});
+
+test("plan: weekly targets and a deadline show on Today", async ({ page }) => {
+  const soon = dayKey(addDays(new Date(), 3));
+  await seed(
+    page,
+    baseState([entry({ project: "Week 4 stats videos", minutes: 60 })], {
+      plan: { deadlines: [{ title: "Stats midterm", subject: "statistics", date: soon, kind: "exam" }], targets: { statistics: 6 }, note: { text: "Two sprints on past papers." } },
+    })
+  );
+  await page.goto("/");
+  await expect(page.getByTestId("plan-note")).toContainText("Two sprints on past papers.");
+  await expect(page.getByTestId("deadline-row")).toContainText("Stats midterm");
+  await expect(page.getByTestId("target-statistics")).toContainText("1h 00m");
+  await page.getByTestId("targets-toggle").click();
+  await page.getByTestId("target-plus-data-analytics").click();
+  await page.getByTestId("target-plus-data-analytics").click();
+  const t = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).settings.plan.targets, KEY);
+  expect(t["data-analytics"]).toBe(1);
 });

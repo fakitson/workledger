@@ -41,7 +41,7 @@ function parseStatement(text) {
       date = day[1];
       continue;
     }
-    const m = /^- `(\d+)h (\d{2})m` \*\*(.+?)\*\* — (.*?)(?: · \[evidence\]\((.+)\)| · _unverified_)(?: · (\d{1,2})\/10)?\s*$/.exec(raw);
+    const m = /^- `(\d+)h (\d{2})m` \*\*(.+?)\*\* — (.*?)(?: · \[evidence\]\((.+)\)| · _unverified_| · (_logged_))(?: · (\d{1,2})\/10)?\s*$/.exec(raw);
     if (m && date) {
       last = {
         date,
@@ -49,7 +49,8 @@ function parseStatement(text) {
         project: m[3],
         output: m[4],
         evidence: m[5] || "",
-        ...(m[6] ? { rating: Number(m[6]) } : {}),
+        ...(m[6] ? { verified: true } : {}),
+        ...(m[7] ? { rating: Number(m[7]) } : {}),
         imported: "statement",
       };
       entries.push(last);

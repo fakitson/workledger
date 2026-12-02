@@ -3,6 +3,10 @@ import { C, DISP, big, btn, ghostBtn, h2, input, label, linkBtn, note } from "..
 import { addDays, clockFmt, dayKey, fmtDay, fmtMin, hhmm, hrs, shiftKey, todayKey, weekStartKey } from "../lib/dates";
 import { dayFraction, isVerified, summarize } from "../lib/insights";
 import EntryList from "../components/EntryList";
+import PlanPanel from "../components/PlanPanel";
+import Onboarding from "../components/Onboarding";
+import ReviewPrompt from "../components/ReviewPrompt";
+import { supabase } from "../supabaseClient";
 import { GoalBar, Stat } from "../components/Charts";
 import { SubjectBreakdown, SubjectPicker, SubjectTag, pickable } from "../components/Subjects";
 import { subjectIndex, subjectOf, subjectTotals } from "../lib/subjects";
@@ -119,7 +123,10 @@ export default function TodayPage(p) {
 
   return (
     <div>
-      {entries.length === 0 && (
+      {entries.length === 0 && !Array.isArray(settings.subjects) && (
+        <Onboarding onDone={p.onOnboarded} onRestore={p.openAccount} />
+      )}
+      {entries.length === 0 && Array.isArray(settings.subjects) && (
         <div data-testid="empty-hint" style={{ margin: "16px 20px 0", border: `1.5px solid ${C.stamp}`, background: C.card, padding: "12px 14px" }}>
           <div style={{ ...label, color: C.stamp }}>Empty ledger</div>
           <div style={{ fontSize: 13, marginTop: 4, lineHeight: 1.5 }}>
@@ -130,7 +137,7 @@ export default function TodayPage(p) {
           </button>
         </div>
       )}
-      {entries.length > 0 && (!settings.lastBackupAt || Date.now() - settings.lastBackupAt > 7 * 86400000) && (
+      {!supabase && entries.length > 0 && (!settings.lastBackupAt || Date.now() - settings.lastBackupAt > 7 * 86400000) && (
         <div
           data-testid="backup-reminder"
           style={{ margin: "16px 20px 0", border: `1.5px solid ${C.gold}`, background: C.card, padding: "10px 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}
@@ -144,7 +151,10 @@ export default function TodayPage(p) {
           </button>
         </div>
       )}
+      <ReviewPrompt entries={entries} subjects={subjects} settings={settings} go={go} />
       <Clock {...p} todayBy={todayBy} />
+
+      <PlanPanel entries={entries} subjects={subjects} settings={settings} updateSettings={p.updateSettings} />
 
       {/* STUDY TOTALS */}
       <div style={{ padding: "18px 20px", borderBottom: `2px solid ${C.ink}`, background: C.card }}>
@@ -340,7 +350,7 @@ export default function TodayPage(p) {
             value={fmtMin(recs.today)}
             sub={recs.bestDay.min > recs.today ? `${fmtMin(recs.bestDay.min - recs.today)} to the record` : "record pace"}
           />
-          <RecordTile title="Streak" value={`${stats.streak} d`} sub={`evidenced days in a row · best ${recs.longestStreak} d`} />
+          <RecordTile title="Streak" value={`${stats.streak} d`} sub={`days in a row · best ${recs.longestStreak} d`} />
         </div>
       </div>
 
@@ -425,6 +435,7 @@ function Clock({
   inCooldown,
   topics,
   todayBy,
+  onSubjectsChange,
 }) {
   const idx = useMemo(() => subjectIndex(subjects), [subjects]);
   const picked = idx[subjectField];
@@ -507,7 +518,7 @@ function Clock({
   return (
     <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}` }}>
       <div style={{ ...h2, marginBottom: 10 }}>WHAT ARE YOU FOCUSING ON?</div>
-      <SubjectPicker subjects={subjects} value={subjectField} onChange={setSubjectField} minutesBy={todayBy} hotkeys />
+      <SubjectPicker subjects={subjects} value={subjectField} onChange={setSubjectField} minutesBy={todayBy} hotkeys onSubjectsChange={onSubjectsChange} />
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
         <div style={{ flex: "1 1 220px" }}>
           <div style={label}>Topic · optional</div>

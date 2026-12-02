@@ -10,6 +10,27 @@ A focus-time tracker styled as a paper timesheet, built mainly for studying. Eve
 - Manage subjects under **settings**: add, rename, archive (keeps history, leaves the picker), or switch between study and other focus.
 - Each entry stores `subject` (an id such as `statistics`) next to `project` (the free-text topic). Entries saved before subjects existed get one inferred from their topic on first load (`src/lib/subjects.js`), and the app saves that back straight away.
 
+## Daily use
+
+- **Ending a block** is one tap: pick a face (😩 → 🤩) and it's saved. Notes, proof and edits are optional, behind "add a note".
+- **Review** tab: a ~30-second all-taps daily review (mood, energy, MVP subject, tomorrow's #1) that ends with a day stamp, and "Week wrapped" at the end of the week. Today shows a prompt after 18:00 / from Friday evening.
+- **Coming up** on Today: deadlines with countdowns, weekly hour targets per subject with pace, and a short note.
+- **Onboarding**: a new ledger asks for your courses and other focus areas; nothing personal is built in.
+- **Accounts**: every browser starts as an anonymous ledger. Settings → "Save this ledger to my email" ties it to an email (same data); on another device "sign in" emails a link and merges anything logged there into the account.
+
+### Plan data contract (for edits from outside the app)
+
+`settings.plan` in the `ledger` row (see the comment at the top of `src/lib/plan.js`):
+
+```json
+{ "deadlines": [{ "title": "Stats midterm", "subject": "statistics", "date": "2026-12-07", "kind": "exam" }],
+  "targets": { "statistics": 8 },
+  "note": { "text": "Two Sprint 90s on past papers this weekend.", "from": "Claude" },
+  "updatedAt": "2026-12-02T12:00:00Z" }
+```
+
+Set `updatedAt` to now when editing: open apps pull a newer plan within two minutes or when the tab regains focus, and saves never overwrite a newer plan.
+
 ## Pages
 
 The app has four pages (hash-routed, so the browser back button and bookmarks work):
@@ -65,7 +86,8 @@ Without these, the app runs fully on localStorage.
 With Supabase configured:
 
 1. Run `supabase/migrations/001_ledger.sql` against your project (SQL editor or `supabase db push`). It creates the `ledger` table (`id, user_id, entries jsonb, settings jsonb, world int[]`) with RLS so each user can only touch their own row.
-2. Enable **anonymous sign-ins** (Authentication → Providers) — the app signs each device in anonymously to get a `user_id` for RLS. Swap in real auth later if you want cross-device sync under one account.
+2. Enable **anonymous sign-ins** (Authentication → Providers) — the app signs each device in anonymously to get a `user_id` for RLS.
+3. For email accounts, set **Authentication → URL Configuration → Site URL** to your deployed URL and add it to the redirect URLs, so sign-in links come back to the app.
 
 localStorage remains a synchronous write-through cache, so nothing is lost if a tab closes mid-sync; the newest copy wins on load.
 

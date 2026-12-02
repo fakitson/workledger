@@ -4,6 +4,7 @@ import { fmtMin, hhmm, isValidKey, startMinuteOf } from "../lib/dates";
 import { isVerified } from "../lib/insights";
 import { subjectIndex, subjectOf } from "../lib/subjects";
 import { SubjectPicker, SubjectTag } from "./Subjects";
+import { MOODS } from "./DraftForm";
 
 const ratingColor = (r) => (r >= 7 ? C.forest : r >= 4 ? C.gold : C.red);
 
@@ -44,6 +45,7 @@ export default function EntryList({ list, subjects, showDate = false, money, onS
       evidence: entry.evidence || "",
       reflection: entry.reflection || "",
       rating: typeof entry.rating === "number" ? entry.rating : null,
+      mood: entry.mood ?? null,
     });
   };
 
@@ -60,6 +62,7 @@ export default function EntryList({ list, subjects, showDate = false, money, onS
       evidence: edit.evidence.trim(),
       reflection: edit.reflection.trim(),
       rating: edit.rating,
+      mood: edit.mood ?? undefined,
     };
     if (/^\d{2}:\d{2}$/.test(edit.start)) {
       patch.started = edit.start;
@@ -119,17 +122,17 @@ export default function EntryList({ list, subjects, showDate = false, money, onS
                 </div>
               </div>
               <div style={{ textAlign: "right" }}>
-                {verified && /^https?:\/\//i.test(e.evidence.trim()) ? (
-                  <a href={e.evidence.trim()} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()} style={stampStyle(C.stamp)}>
-                    VERIFIED ↗
-                  </a>
-                ) : verified ? (
-                  <span title={e.evidence} style={stampStyle(C.stamp)}>
-                    VERIFIED
+                {e.mood ? (
+                  <span title="how it went" style={{ fontSize: 22, lineHeight: 1 }}>
+                    {MOODS.find((m) => m.v === e.mood)?.face}
                   </span>
-                ) : (
-                  <span style={stampStyle(C.red)}>UNVERIFIED</span>
+                ) : null}
+                {e.evidence?.trim() && /^https?:\/\//i.test(e.evidence.trim()) && (
+                  <a href={e.evidence.trim()} target="_blank" rel="noreferrer" onClick={(ev) => ev.stopPropagation()} style={{ ...stampStyle(C.stamp), marginLeft: 6 }}>
+                    PROOF ↗
+                  </a>
                 )}
+                {!verified && <span style={stampStyle(C.red)}>UNVERIFIED</span>}
                 <div style={{ fontSize: 12, marginTop: 6, color: verified ? C.ink : C.inkSoft }}>
                   {verified ? money(e.minutes * (e.mult || 1)) : "—"}
                 </div>
@@ -160,7 +163,7 @@ export default function EntryList({ list, subjects, showDate = false, money, onS
                   </div>
                 </div>
                 <div style={{ marginTop: 12 }}>
-                  <div style={label}>What you got done</div>
+                  <div style={label}>Note</div>
                   <input style={input} value={edit.output} onChange={(ev) => setEdit({ ...edit, output: ev.target.value })} />
                 </div>
                 <div style={{ marginTop: 12 }}>
@@ -177,7 +180,23 @@ export default function EntryList({ list, subjects, showDate = false, money, onS
                   />
                 </div>
                 <div style={{ marginTop: 12 }}>
-                  <div style={label}>Session satisfaction</div>
+                  <div style={label}>How it went</div>
+                  <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                    {MOODS.map((m) => (
+                      <button
+                        key={m.v}
+                        aria-label={m.word}
+                        aria-pressed={edit.mood === m.v}
+                        onClick={() => setEdit({ ...edit, mood: edit.mood === m.v ? null : m.v })}
+                        style={{ fontSize: 20, width: 42, height: 38, cursor: "pointer", background: edit.mood === m.v ? C.paper : "transparent", border: `1.5px solid ${edit.mood === m.v ? C.ink : C.rule}` }}
+                      >
+                        {m.face}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ marginTop: 12 }}>
+                  <div style={label}>Session satisfaction · 1–10</div>
                   <div style={{ display: "flex", gap: 4, marginTop: 6, flexWrap: "wrap" }}>
                     {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
                       <button
