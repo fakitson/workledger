@@ -861,3 +861,16 @@ test("subjects can be reordered and recoloured in settings", async ({ page }) =>
   await page.getByTestId("subject-color-statistics").fill("#ff0000");
   await expect(page.getByTestId("subject-row-statistics").locator("label").first()).toHaveCSS("background-color", "rgb(255, 0, 0)");
 });
+
+test("insights heatmap shades study days and opens a day", async ({ page }) => {
+  const y = dayKey(new Date(Date.now() - 86400000));
+  await seed(page, baseState([entry({ date: y, minutes: 200, project: "Week 1 STATISTICS" }), entry({ date: y, minutes: 60, project: "Kickoff call" })], { subjects: STARTER_SUBJECTS }));
+  await page.goto("/#/insights");
+  const cell = page.getByTestId(`heat-${y}`);
+  await expect(cell).toHaveAttribute("data-level", "4");
+  await expect(page.getByTestId("heatmap")).toContainText("1 day with study · 3h 20m");
+  await page.getByTestId("heatmap-toggle").click();
+  await expect(page.getByTestId("heatmap")).toContainText("4h 20m");
+  await cell.click();
+  await expect(page).toHaveURL(new RegExp(`#/insights/day/${y}$`));
+});
