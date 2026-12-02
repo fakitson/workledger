@@ -746,3 +746,29 @@ test("night mode toggle switches the palette and sticks after reload", async ({ 
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
+
+test("keyboard: pick, start, pause, end, rate", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/");
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("1");
+  await expect(page.getByTestId("pick-statistics")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("s");
+  await expect(page.getByTestId("running-pill")).toBeVisible();
+  await page.keyboard.press(" ");
+  await expect(page.getByText("❚❚ paused", { exact: false })).toBeVisible();
+  await page.keyboard.press("e");
+  await expect(page.getByText("This block is", { exact: false })).toBeVisible(); // under-5-min guard
+  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("4");
+  await expect(page.getByTestId("toast")).toBeVisible();
+  await expect(page.getByTestId("entry")).toHaveCount(1);
+});
+
+test("a run of focus days shows a streak", async ({ page }) => {
+  const d = (n) => dayKey(new Date(Date.now() - n * 86400000));
+  await seed(page, baseState([entry({ date: d(0) }), entry({ date: d(1) }), entry({ date: d(2) })]));
+  await page.goto("/");
+  await expect(page.getByTestId("streak-chip")).toContainText("3 days");
+});

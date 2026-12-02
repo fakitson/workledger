@@ -423,7 +423,7 @@ export default function WorkLedger() {
                 aria-label={`Theme: ${theme}`}
                 style={{ ...linkBtn, marginLeft: 10 }}
               >
-                {theme === "auto" ? "◐ auto" : theme === "dark" ? "☾ night" : "☀ day"}
+                {theme === "auto" ? "auto theme" : theme === "dark" ? "☾ night" : "☀ day"}
               </button>
               {account?.configured &&
                 (account.isAnonymous ? (
@@ -525,7 +525,14 @@ export default function WorkLedger() {
                 color: "inherit",
               }}
             >
-              <div style={label}>{f.title}</div>
+              <div style={label}>
+                {f.title}
+                {i === 0 && recs.streak > 1 && (
+                  <span data-testid="streak-chip" title={`Focused ${recs.streak} days in a row · best ${recs.longestStreak}`} style={{ color: C.red, marginLeft: 6 }}>
+                    🔥 {recs.streak} days
+                  </span>
+                )}
+              </div>
               <div style={{ fontFamily: DISP, fontSize: 20, fontWeight: 600, color: C.stamp }}>{fmtMin(f.t.study)} study</div>
               <div style={{ fontSize: 11, color: C.inkSoft }}>{fmtMin(f.t.focus)} focus in total</div>
             </button>

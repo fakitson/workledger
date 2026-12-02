@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, DISP, big, btn, ghostBtn, h2, input, label, linkBtn, note } from "../theme";
 import { addDays, clockFmt, dayKey, fmtDay, fmtMin, hhmm, hrs, shiftKey, todayKey, weekStartKey } from "../lib/dates";
 import { dayFraction, isVerified, summarize } from "../lib/insights";
@@ -478,21 +478,41 @@ function Clock({
   const idx = useMemo(() => subjectIndex(subjects), [subjects]);
   const picked = idx[subjectField];
 
-  // number keys 1–9 pick a subject while the clock is idle
+  /*
+    Keyboard: idle → 1–9 pick a subject, S start, F 50′ sprint.
+    Running → Space pause/resume, E end. Ignored while typing or while a block is being filed.
+  */
+  const keys = useRef({});
+  keys.current = { running, subjects, subjectField, setSubjectField, start, stop, pause, resume, inCooldown };
   useEffect(() => {
-    if (running) return;
     const onKey = (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const tag = (e.target?.tagName || "").toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) return;
+      if (document.getElementById("draft")) return;
+      const k = keys.current;
+      const key = e.key.toLowerCase();
+      if (k.running) {
+        if (key === " " && k.running.mode === "normal") {
+          e.preventDefault();
+          k.running.pausedAt ? k.resume() : k.pause();
+        } else if (key === "e") k.stop();
+        return;
+      }
       const n = Number(e.key);
-      if (!Number.isInteger(n) || n < 1 || n > 9) return;
-      const s = pickable(subjects, subjectField)[n - 1];
-      if (s) setSubjectField(s.id);
+      if (Number.isInteger(n) && n >= 1 && n <= 9) {
+        const s = pickable(k.subjects, k.subjectField)[n - 1];
+        if (s) k.setSubjectField(s.id);
+        return;
+      }
+      const ok = k.subjects.some((s) => s.id === k.subjectField) && !k.inCooldown;
+      if (key === "s" && ok) k.start("normal");
+      if (key === "f" && ok) k.start("focus", 50);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [running, subjects, subjectField, setSubjectField]);
+  }, []);
+  const hasKeyboard = typeof window !== "undefined" && window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
 
   if (running) {
     const subj = subjectOf(idx, running);
@@ -557,6 +577,11 @@ function Clock({
             Sprints can't be paused. Stopping before {running.targetMin} min still logs the time, but the wallet pays half for it.
           </div>
         )}
+        {hasKeyboard && (
+          <div data-testid="key-hint" style={{ fontSize: 10, color: C.inkSoft, marginTop: 8, letterSpacing: "0.05em" }}>
+            keys: {running.mode === "normal" ? "space pause · " : ""}E end
+          </div>
+        )}
       </div>
     );
   }
@@ -602,6 +627,7 @@ function Clock({
         {picked
           ? `Start = open clock you can pause. Sprint = fixed length, no pausing, 1.5× wallet bonus if you finish.`
           : "Pick what you're focusing on (or press 1–9), then Start."}
+        {hasKeyboard && <span data-testid="key-hint"> Keys: 1–9 pick · S start · F 50′ sprint.</span>}
       </div>
     </div>
   );
