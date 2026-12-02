@@ -5,7 +5,7 @@ import { parseBackup } from "../lib/backup";
 
 const CONSOLE_CMD = 'copy(localStorage.getItem("worklog:v1"))';
 
-export default function BackupPanel({ entries, settings, onRestore, onDownload }) {
+export default function BackupPanel({ entries, settings, onRestore, onDownload, onCsv }) {
   const [text, setText] = useState("");
   const [parsed, setParsed] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -58,6 +58,11 @@ export default function BackupPanel({ entries, settings, onRestore, onDownload }
       >
         Download backup ({entries.length} blocks)
       </button>
+      {onCsv && (
+        <button data-testid="export-csv" style={{ ...ghostBtn(C.ink), marginBottom: 18, marginLeft: 10 }} onClick={onCsv}>
+          Spreadsheet (.csv)
+        </button>
+      )}
       {settings.lastBackupAt && (
         <span style={{ ...note, marginLeft: 12 }}>last backup {new Date(settings.lastBackupAt).toLocaleDateString()}</span>
       )}

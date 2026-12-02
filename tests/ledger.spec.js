@@ -820,3 +820,14 @@ test("after a solid block, a break is offered and counts down", async ({ page })
   await expect(page.getByTestId("break-card")).toHaveCount(0);
   await expect(page.getByTestId("break-offer")).toHaveCount(0);
 });
+
+test("blocks export as a spreadsheet", async ({ page }) => {
+  await seed(page, baseState([entry({ project: "Week 1 STATISTICS", minutes: 90, output: 'said "hi", then left' })], { subjects: STARTER_SUBJECTS }));
+  await page.goto("/#/ledger/backup");
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("export-csv").click()]);
+  const fs = await import("node:fs");
+  const text = fs.readFileSync(await dl.path(), "utf8");
+  const lines = text.replace(/^﻿/, "").split("\r\n");
+  expect(lines[0]).toBe("date,start,minutes,hours,subject,kind,topic,note,mood,sprint,proof");
+  expect(lines[1]).toContain(',90,1.50,"Statistics","study","Week 1 STATISTICS","said ""hi"", then left"');
+});
