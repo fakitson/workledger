@@ -162,7 +162,7 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
   Study time per subject and total focus for one period, with bars.
   `totals` comes from subjectTotals(); `extra` adds running minutes to a subject.
 */
-export function SubjectBreakdown({ totals, subjects, extra = null, emptyText = "Nothing logged yet.", testId }) {
+export function SubjectBreakdown({ totals, subjects, extra = null, emptyText = "Nothing logged yet.", testId, onPick = null }) {
   const rows = (kind) => {
     const list = subjects
       .filter((s) => (kind === "study" ? s.kind === "study" : s.kind !== "study"))
@@ -183,7 +183,16 @@ export function SubjectBreakdown({ totals, subjects, extra = null, emptyText = "
   const max = Math.max(1, ...studyRows.map((r) => r.min), ...otherRows.map((r) => r.min));
 
   const bar = (r) => (
-    <div key={r.s.id} data-testid={`subject-total-${r.s.id}`} style={{ padding: "5px 0" }}>
+    <div
+      key={r.s.id}
+      data-testid={`subject-total-${r.s.id}`}
+      role={onPick ? "button" : undefined}
+      tabIndex={onPick ? 0 : undefined}
+      title={onPick ? `Open ${r.s.name}` : undefined}
+      onClick={onPick ? () => onPick(r.s.id) : undefined}
+      onKeyDown={onPick ? (e) => e.key === "Enter" && onPick(r.s.id) : undefined}
+      style={{ padding: "5px 0", cursor: onPick ? "pointer" : "default" }}
+    >
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
           <span style={{ width: 10, height: 10, background: r.s.color, flexShrink: 0 }} />

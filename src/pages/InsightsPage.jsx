@@ -96,7 +96,8 @@ export default function InsightsPage({ entries, settings, subjects, money, route
       {/* study by subject */}
       <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}` }}>
         <div style={{ ...h2, fontSize: 16, marginBottom: 12 }}>WHERE YOUR FOCUS WENT</div>
-        <SubjectBreakdown testId="period-subjects" totals={subj} subjects={subjects} emptyText="Nothing logged in this period." />
+        <SubjectBreakdown
+          onPick={(id) => go(`/subject/${id}`)} testId="period-subjects" totals={subj} subjects={subjects} emptyText="Nothing logged in this period." />
       </div>
 
       {/* headline numbers */}
@@ -167,6 +168,7 @@ export default function InsightsPage({ entries, settings, subjects, money, route
           bars={bars}
           targetLabel={range.kind === "week" || range.kind === "month" ? "Daily goal" : "Monthly goal"}
           onBar={(b) => nav(b.drill.kind, b.drill.anchor)}
+          subjects={subjects}
         />
         {range.kind !== "day" && <div style={{ ...note, marginTop: 6 }}>Tap a bar to open that {range.kind === "week" || range.kind === "month" ? "day" : "period"}.</div>}
         {range.kind === "day" && sum.min > 0 && sum.knownStartMin < sum.min && (
@@ -217,8 +219,9 @@ export default function InsightsPage({ entries, settings, subjects, money, route
                     title={`${hhmm(i * 60)}–${hhmm((i + 1) * 60)}: ${fmtMin(h.f + h.o)}`}
                     style={{ flex: 1, display: "flex", flexDirection: "column-reverse", height: "100%" }}
                   >
-                    <div style={{ height: `${(h.f / hourMax) * 100}%`, background: C.gold }} />
-                    <div style={{ height: `${(h.o / hourMax) * 100}%`, background: C.fill[3] }} />
+                    {Object.entries(h.by || {}).map(([id, v]) => (
+                      <div key={id} style={{ height: `${(v / hourMax) * 100}%`, background: subjects.find((x) => x.id === id)?.color || C.shadow }} />
+                    ))}
                   </div>
                 ))}
               </div>

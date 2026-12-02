@@ -19,6 +19,8 @@ import InsightsPage from "./pages/InsightsPage";
 import LedgerPage from "./pages/LedgerPage";
 import WorldPage from "./pages/WorldPage";
 import ReviewPage from "./pages/ReviewPage";
+import SubjectPage from "./pages/SubjectPage";
+import { crossed } from "./lib/milestones";
 
 const CURRENCIES = { EUR: "€", USD: "$", GBP: "£", BRL: "R$" };
 export const DEFAULT_SETTINGS = { name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20 };
@@ -31,9 +33,12 @@ const PAGES = [
   { id: "world", label: "World" },
 ];
 
+// pages reachable by link but not shown in the nav
+const HIDDEN_PAGES = ["subject"];
+
 function parseHash() {
   const parts = (window.location.hash || "").replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  const page = PAGES.some((p) => p.id === parts[0]) ? parts[0] : "today";
+  const page = PAGES.some((p) => p.id === parts[0]) || HIDDEN_PAGES.includes(parts[0]) ? parts[0] : "today";
   return { page, a: parts[1] || null, b: parts[2] || null };
 }
 
@@ -281,6 +286,7 @@ export default function WorkLedger() {
       pauseCount: 0,
     });
   };
+  const backdate = (min) => setRunning((r) => (r && r.mode === "normal" ? { ...r, startedAt: r.startedAt - min * 60000 } : r));
   const pause = () => setRunning((r) => (r && !r.pausedAt ? { ...r, pausedAt: Date.now(), pauseCount: r.pauseCount + 1 } : r));
   const resume = () => setRunning((r) => (r && r.pausedAt ? { ...r, pausedMs: r.pausedMs + (Date.now() - r.pausedAt), pausedAt: null } : r));
   const stop = () => {
@@ -348,9 +354,11 @@ export default function WorkLedger() {
     const before = draft;
     setDraft(null);
     const face = MOODS.find((m) => m.v === e.mood)?.face || "✓";
+    const prevMin = entries.filter((x) => x.subject === e.subject).reduce((a, x) => a + (Number(x.minutes) || 0), 0);
+    const stampHit = crossed(prevMin, prevMin + e.minutes);
     setToast({
       id: e.id,
-      text: `Saved ${fmtMin(e.minutes)} of ${subjectName(e.subject) || e.project} ${face}`,
+      text: stampHit ? `★ ${stampHit} of ${subjectName(e.subject)} reached! ${face}` : `Saved ${fmtMin(e.minutes)} of ${subjectName(e.subject) || e.project} ${face}`,
       undo: () => {
         setEntries((list) => list.filter((x) => x.id !== e.id));
         setDraft(before);
@@ -406,11 +414,11 @@ export default function WorkLedger() {
           <div data-testid="lifetime" style={{ display: "flex", gap: 22, textAlign: "right", flexWrap: "wrap" }}>
             <div>
               <div style={label}>Total study</div>
-              <div style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.stamp, lineHeight: 1 }}>{fmtMin(allTime.study)}</div>
+              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.stamp, lineHeight: 1 }}>{fmtMin(allTime.study)}</div>
             </div>
             <div>
               <div style={label}>Total focus</div>
-              <div style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, lineHeight: 1 }}>{fmtMin(allTime.focus)}</div>
+              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, lineHeight: 1 }}>{fmtMin(allTime.focus)}</div>
             </div>
             <div style={{ alignSelf: "flex-end" }}>
               <div style={label}>Wallet</div>
@@ -474,10 +482,11 @@ export default function WorkLedger() {
         )}
 
         {/* time frames at a glance */}
-        <div data-testid="frames" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 0, marginTop: 16, border: `1.5px solid ${C.ink}` }}>
+        <div data-testid="frames" className="frames" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 0, marginTop: 16, border: `1.5px solid ${C.ink}` }}>
           {frames.map((f, i) => (
             <button
               key={f.id}
+              className={`f-${f.id}`}
               onClick={() => go(`/insights/${f.id}/${today}`)}
               style={{
                 background: "none",
@@ -568,6 +577,7 @@ export default function WorkLedger() {
           subjectField={subjectField}
           setSubjectField={setSubjectField}
           onSubjectsChange={setSubjects}
+          backdate={backdate}
           onOnboarded={(list) => {
             setSettings((st) => ({ ...st, subjects: list }));
             const first = list.find((x) => x.active);
@@ -586,6 +596,7 @@ export default function WorkLedger() {
         />
       )}
       {route.page === "review" && <ReviewPage {...pageProps} />}
+      {route.page === "subject" && <SubjectPage {...pageProps} />}
       {route.page === "insights" && <InsightsPage {...pageProps} />}
       {route.page === "ledger" && (
         <LedgerPage

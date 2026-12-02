@@ -108,7 +108,7 @@ export function summarize(entries, start, end) {
     lastEnd: null,
     days: {},
     projects: {},
-    hours: Array.from({ length: 24 }, () => ({ f: 0, o: 0 })),
+    hours: Array.from({ length: 24 }, () => ({ f: 0, o: 0, by: {} })),
     weekday: Array(7).fill(0),
     knownStartMin: 0,
     list: [],
@@ -143,8 +143,10 @@ export function summarize(entries, start, end) {
     }
     if (!s.longest || m > s.longest.minutes) s.longest = e;
 
-    const d = (s.days[e.date] = s.days[e.date] || { min: 0, focusMin: 0, vMin: 0 });
+    const d = (s.days[e.date] = s.days[e.date] || { min: 0, focusMin: 0, vMin: 0, by: {} });
     d.min += m;
+    const sk = e.subject || "?";
+    d.by[sk] = (d.by[sk] || 0) + m;
     if (focus) d.focusMin += m;
     if (isVerified(e)) d.vMin += m;
 
@@ -165,7 +167,9 @@ export function summarize(entries, start, end) {
       let cur = st;
       while (rem > 0) {
         const chunk = Math.min(rem, 60 - (cur % 60));
-        s.hours[Math.floor(cur / 60) % 24][focus ? "f" : "o"] += chunk;
+        const hb = s.hours[Math.floor(cur / 60) % 24];
+        hb[focus ? "f" : "o"] += chunk;
+        hb.by[sk] = (hb.by[sk] || 0) + chunk;
         rem -= chunk;
         cur += chunk;
       }
@@ -237,6 +241,7 @@ export function chartSeries(range, sum, settings) {
       short: i % 3 === 0 ? String(i).padStart(2, "0") : "",
       f: h.f,
       o: h.o,
+      by: h.by,
     }));
   }
   if (range.kind === "week" || range.kind === "month") {
@@ -256,6 +261,7 @@ export function chartSeries(range, sum, settings) {
               : "",
         f: d.focusMin,
         o: d.min - d.focusMin,
+        by: d.by || {},
         target: dGoal,
         future: k > today,
         highlight: k === today,
@@ -283,19 +289,21 @@ export function chartSeries(range, sum, settings) {
   const monthOf = (k) => k.slice(0, 7);
   const byMonth = {};
   Object.entries(sum.days).forEach(([k, d]) => {
-    const b = (byMonth[monthOf(k)] = byMonth[monthOf(k)] || { min: 0, focusMin: 0 });
+    const b = (byMonth[monthOf(k)] = byMonth[monthOf(k)] || { min: 0, focusMin: 0, by: {} });
     b.min += d.min;
     b.focusMin += d.focusMin;
+    Object.entries(d.by || {}).forEach(([sk, v]) => (b.by[sk] = (b.by[sk] || 0) + v));
   });
   const thisMonth = monthOf(today);
   if (months.length > 36) {
     const years = {};
-    months.forEach(([yy]) => (years[yy] = { min: 0, focusMin: 0 }));
+    months.forEach(([yy]) => (years[yy] = { min: 0, focusMin: 0, by: {} }));
     Object.entries(byMonth).forEach(([mk, b]) => {
       const yy = Number(mk.slice(0, 4));
       if (years[yy]) {
         years[yy].min += b.min;
         years[yy].focusMin += b.focusMin;
+        Object.entries(b.by).forEach(([sk, v]) => (years[yy].by[sk] = (years[yy].by[sk] || 0) + v));
       }
     });
     return Object.entries(years).map(([yy, b]) => ({
@@ -304,6 +312,7 @@ export function chartSeries(range, sum, settings) {
       short: yy,
       f: b.focusMin,
       o: b.min - b.focusMin,
+      by: b.by,
       target: wGoal ? wGoal * 52 : null,
       highlight: Number(yy) === new Date().getFullYear(),
       drill: { kind: "year", anchor: `${yy}-01-01` },
@@ -311,7 +320,7 @@ export function chartSeries(range, sum, settings) {
   }
   return months.map(([yy, mm], i) => {
     const key = `${yy}-${String(mm + 1).padStart(2, "0")}`;
-    const b = byMonth[key] || { min: 0, focusMin: 0 };
+    const b = byMonth[key] || { min: 0, focusMin: 0, by: {} };
     const first = `${key}-01`;
     const shown = months.length <= 18 || mm % 3 === 0;
     return {
@@ -320,6 +329,7 @@ export function chartSeries(range, sum, settings) {
       short: !shown ? "" : range.kind === "all" && (mm === 0 || i === 0) ? `${fmtMonthShort(first)} '${String(yy).slice(2)}` : fmtMonthShort(first),
       f: b.focusMin,
       o: b.min - b.focusMin,
+      by: b.by,
       target: wGoal ? (wGoal * daysInMonth(yy, mm)) / 7 : null,
       future: key > thisMonth,
       highlight: key === thisMonth,
