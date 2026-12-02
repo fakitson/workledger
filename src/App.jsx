@@ -353,6 +353,16 @@ export default function WorkLedger() {
       pauseCount: 0,
     });
   };
+  const retag = (patch) => {
+    setRunning((r) => {
+      if (!r) return r;
+      // a topic that was just the old subject's name follows the switch
+      const extra = patch.subject && patch.project == null && r.project === subjectName(r.subject) ? { project: subjectName(patch.subject) } : {};
+      return { ...r, ...extra, ...patch };
+    });
+    if (patch.subject) setSubjectField(patch.subject);
+    if (patch.project != null) setProjectField(patch.project);
+  };
   const backdate = (min) => setRunning((r) => (r && r.mode === "normal" ? { ...r, startedAt: r.startedAt - min * 60000 } : r));
   const pause = () => setRunning((r) => (r && !r.pausedAt ? { ...r, pausedAt: Date.now(), pauseCount: r.pauseCount + 1 } : r));
   const resume = () => setRunning((r) => (r && r.pausedAt ? { ...r, pausedMs: r.pausedMs + (Date.now() - r.pausedAt), pausedAt: null } : r));
@@ -688,6 +698,7 @@ export default function WorkLedger() {
           setSubjectField={setSubjectField}
           onSubjectsChange={setSubjects}
           backdate={backdate}
+          retag={retag}
           onOnboarded={(list, name) => {
             setSettings((st) => ({ ...st, subjects: list, ...(name ? { name } : {}) }));
             const first = list.find((x) => x.active);

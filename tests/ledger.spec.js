@@ -874,3 +874,21 @@ test("insights heatmap shades study days and opens a day", async ({ page }) => {
   await cell.click();
   await expect(page).toHaveURL(new RegExp(`#/insights/day/${y}$`));
 });
+
+test("a running block can switch subject and topic without losing time", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/");
+  await page.getByTestId("pick-statistics").click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByTestId("backdate-15").click();
+  await page.getByTestId("retag").click();
+  await page.getByTestId("retag-panel").getByTestId("pick-data-analytics").click();
+  await page.getByLabel("Running topic").fill("SQL joins");
+  await page.getByTestId("retag").click();
+  await expect(page.getByTestId("running-subject")).toContainText("Data Analytics");
+  await expect(page.getByText(/^00:15:0\d$/)).toBeVisible();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await page.getByTestId("close-mood-4").click();
+  await expect(page.getByTestId("entry").first()).toContainText("SQL joins");
+  await expect(page.getByTestId("entry").first()).toContainText("Data Analytics");
+});

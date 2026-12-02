@@ -479,6 +479,7 @@ function Clock({
   todayBy,
   onSubjectsChange,
   backdate,
+  retag,
 }) {
   const idx = useMemo(() => subjectIndex(subjects), [subjects]);
   const picked = idx[subjectField];
@@ -488,8 +489,12 @@ function Clock({
     Running → Space pause/resume, E end. Ignored while typing or while a block is being filed.
   */
   const [bigClock, setBig] = useState(false);
+  const [retagging, setRetagging] = useState(false);
   useEffect(() => {
-    if (!running) setBig(false);
+    if (!running) {
+      setBig(false);
+      setRetagging(false);
+    }
   }, [!!running]);
   const keys = useRef({});
   keys.current = { setBig, running, subjects, subjectField, setSubjectField, start, stop, pause, resume, inCooldown };
@@ -544,8 +549,13 @@ function Clock({
             <div data-testid="running-subject">
               <SubjectTag subject={subj} />
               <span style={{ ...label, marginLeft: 8 }}>{subj.kind === "study" ? "study" : "other focus"}</span>
+              {retag && (
+                <button data-testid="retag" style={{ ...linkBtn, marginLeft: 8, fontSize: 11 }} onClick={() => setRetagging((x) => !x)}>
+                  {retagging ? "done" : "change"}
+                </button>
+              )}
             </div>
-            {topic && <div style={{ fontSize: 14, marginTop: 2 }}>{topic}</div>}
+            {topic && !retagging && <div style={{ fontSize: 14, marginTop: 2 }}>{topic}</div>}
             {running.mode === "focus" ? (
               <div style={{ fontSize: 12, marginTop: 2 }}>
                 <span style={{ color: C.gold }}>Sprint · {running.targetMin} min</span> ·{" "}
@@ -586,6 +596,21 @@ function Clock({
             ⛶ big clock
           </button>
         </div>
+        {retagging && (
+          <div data-testid="retag-panel" style={{ marginTop: 14, borderTop: `1px dashed ${C.rule}`, paddingTop: 12 }}>
+            <div style={{ ...label, marginBottom: 6 }}>Started on the wrong thing? Switch it, the time stays.</div>
+            <SubjectPicker subjects={subjects} value={running.subject} onChange={(id) => id && retag({ subject: id })} compact />
+            <div style={{ ...label, marginTop: 10 }}>Topic · optional</div>
+            <input
+              aria-label="Running topic"
+              style={{ ...input, maxWidth: 360 }}
+              value={topic}
+              placeholder="e.g. Week 4 lecture"
+              onChange={(e) => retag({ project: e.target.value })}
+              onKeyDown={(e) => e.key === "Enter" && setRetagging(false)}
+            />
+          </div>
+        )}
         {running.mode === "focus" && !focusDone && (
           <div style={{ fontSize: 11, color: C.red, marginTop: 8 }}>
             Sprints can't be paused. Stopping before {running.targetMin} min still logs the time, but the wallet pays half for it.
