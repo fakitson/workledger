@@ -10,7 +10,9 @@ import { STARTER_SUBJECTS, subjectIndex, subjectTotals, subjectsFrom, withSubjec
 import SubjectSettings from "./components/SubjectSettings";
 import AccountPanel from "./components/AccountPanel";
 import { getAccount } from "./storage";
-import DraftForm from "./components/DraftForm";
+import DraftForm, { MOODS } from "./components/DraftForm";
+import Toast from "./components/Toast";
+import { askToNotify, buzz, chime, keepAwake, notify, primeAudio } from "./lib/alerts";
 import BackupPanel from "./components/BackupPanel";
 import TodayPage from "./pages/TodayPage";
 import InsightsPage from "./pages/InsightsPage";
@@ -60,6 +62,7 @@ export default function WorkLedger() {
   const [world, setWorld] = useState([]);
   const [route, setRoute] = useState(parseHash);
   const [account, setAccount] = useState(null);
+  const [toast, setToast] = useState(null);
   const first = useRef(true);
   const migrated = useRef(false);
 
@@ -226,6 +229,27 @@ export default function WorkLedger() {
   }, [entries, subjects, today]);
   const allTime = frames[3].t;
 
+  /* ---------- sprint end: chime, buzz, notify; keep the screen on while a sprint runs ---------- */
+  const sprintKey = running?.mode === "focus" ? running.startedAt : null;
+  useEffect(() => {
+    if (!sprintKey || !running) return;
+    const leftMs = running.targetMin * 60000 - effMs(running);
+    const fire = () => {
+      chime();
+      buzz();
+      notify("Sprint done ✓", `${running.targetMin} min of ${subjectName(running.subject) || running.project}. Tap to finish it.`);
+    };
+    if (leftMs <= 0) return;
+    const t = setTimeout(fire, leftMs);
+    return () => clearTimeout(t);
+  }, [sprintKey]);
+  useEffect(() => {
+    keepAwake(!!sprintKey);
+    const onVis = () => document.visibilityState === "visible" && keepAwake(!!sprintKey);
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [sprintKey]);
+
   // recent topics per subject, newest first, for the topic suggestions
   const topics = useMemo(() => {
     const out = {};
@@ -244,6 +268,8 @@ export default function WorkLedger() {
   const inCooldown = Date.now() < cooldownUntil;
   const start = (mode, targetMin = 0) => {
     if (!subjIdx[subjectField] || Date.now() < cooldownUntil || running) return;
+    primeAudio();
+    if (mode === "focus") askToNotify();
     setRunning({
       startedAt: Date.now(),
       subject: subjectField,
@@ -319,7 +345,17 @@ export default function WorkLedger() {
     setEntries((list) => [...list, e]);
     setSubjectField(e.subject);
     if (draft.manual) setProjectField(draft.project.trim());
+    const before = draft;
     setDraft(null);
+    const face = MOODS.find((m) => m.v === e.mood)?.face || "✓";
+    setToast({
+      id: e.id,
+      text: `Saved ${fmtMin(e.minutes)} of ${subjectName(e.subject) || e.project} ${face}`,
+      undo: () => {
+        setEntries((list) => list.filter((x) => x.id !== e.id));
+        setDraft(before);
+      },
+    });
   };
   const updateEntry = (id, patch) => setEntries((list) => list.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const deleteEntry = (id) => setEntries((list) => list.filter((x) => x.id !== id));
@@ -497,7 +533,7 @@ export default function WorkLedger() {
             </a>
           );
         })}
-        {running && route.page !== "today" && (
+        {running && (
           <a
             href="#/today"
             data-testid="running-pill"
@@ -560,6 +596,8 @@ export default function WorkLedger() {
         />
       )}
       {route.page === "world" && <WorldPage world={world} setWorld={setWorld} walletMin={walletMin} money={money} />}
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
 
       <footer data-testid="version" style={{ padding: "36px 20px 0", fontSize: 10, color: C.inkSoft, textAlign: "center" }}>
         Work Ledger · version {__BUILD_COMMIT__} · built{" "}

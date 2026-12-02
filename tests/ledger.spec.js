@@ -352,6 +352,7 @@ test("record tiles on Today open the matching day in insights", async ({ page })
   const d = addDays(new Date(), -3);
   await seed(page, baseState([entry({ date: dayKey(d), minutes: 300 })]));
   await page.goto("/");
+  await page.getByTestId("race-toggle").click();
   await page.getByRole("button", { name: /Day record/ }).click();
   await expect(page).toHaveURL(new RegExp(`#/insights/day/${dayKey(d)}$`));
   await expect(page.getByTestId("stat-worked")).toContainText("5h 00m");
@@ -657,4 +658,39 @@ test("plan: weekly targets and a deadline show on Today", async ({ page }) => {
   await page.getByTestId("target-plus-data-analytics").click();
   const t = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).settings.plan.targets, KEY);
   expect(t["data-analytics"]).toBe(1);
+});
+
+test("one-tap save shows a toast that can undo it", async ({ page }) => {
+  await fresh(page);
+  await page.goto("/");
+  await page.getByTestId("pick-statistics").click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.getByTestId("close-mood-5").click();
+  await expect(page.getByTestId("toast")).toContainText("Saved 0h 01m of Statistics");
+  let n = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries.length, KEY);
+  expect(n).toBe(1);
+  await page.getByTestId("toast").getByRole("button", { name: "UNDO" }).click();
+  await expect(page.getByTestId("draft-headline")).toContainText("of Statistics");
+  n = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries.length, KEY);
+  expect(n).toBe(0);
+});
+
+test("the shadow race folds away and remembers it", async ({ page }) => {
+  await seed(page, baseState([entry({ minutes: 60 })]));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /Day record/ })).toHaveCount(0);
+  await page.getByTestId("race-toggle").click();
+  await expect(page.getByRole("button", { name: /Day record/ })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Day record/ })).toBeVisible();
+});
+
+test("the app is installable: manifest and icons are served", async ({ page, request }) => {
+  await page.goto("/");
+  const href = await page.locator('link[rel="manifest"]').getAttribute("href");
+  const m = await (await request.get(href)).json();
+  expect(m.display).toBe("standalone");
+  for (const icon of m.icons) expect((await request.get(icon.src)).ok()).toBeTruthy();
 });

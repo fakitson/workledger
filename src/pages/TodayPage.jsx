@@ -15,6 +15,21 @@ export default function TodayPage(p) {
   const { entries, settings, subjects, money, stats, recs, running, elapsedSec, focusDone, focusLeft, go, tick } = p;
   const [showPayslip, setShowPayslip] = useState(false);
   const [totalsFrame, setTotalsFrame] = useState("day");
+  const [showRace, setShowRaceState] = useState(() => {
+    try {
+      return localStorage.getItem("wl:showRace") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setShowRace = (v) => {
+    setShowRaceState(v);
+    try {
+      localStorage.setItem("wl:showRace", v ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
   const today = todayKey();
 
   /* ---------- study totals ---------- */
@@ -123,9 +138,7 @@ export default function TodayPage(p) {
 
   return (
     <div>
-      {entries.length === 0 && !Array.isArray(settings.subjects) && (
-        <Onboarding onDone={p.onOnboarded} onRestore={p.openAccount} />
-      )}
+      {entries.length === 0 && !Array.isArray(settings.subjects) && <Onboarding onDone={p.onOnboarded} onRestore={p.openAccount} />}
       {entries.length === 0 && Array.isArray(settings.subjects) && (
         <div data-testid="empty-hint" style={{ margin: "16px 20px 0", border: `1.5px solid ${C.stamp}`, background: C.card, padding: "12px 14px" }}>
           <div style={{ ...label, color: C.stamp }}>Empty ledger</div>
@@ -140,7 +153,16 @@ export default function TodayPage(p) {
       {!supabase && entries.length > 0 && (!settings.lastBackupAt || Date.now() - settings.lastBackupAt > 7 * 86400000) && (
         <div
           data-testid="backup-reminder"
-          style={{ margin: "16px 20px 0", border: `1.5px solid ${C.gold}`, background: C.card, padding: "10px 14px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}
+          style={{
+            margin: "16px 20px 0",
+            border: `1.5px solid ${C.gold}`,
+            background: C.card,
+            padding: "10px 14px",
+            display: "flex",
+            gap: 12,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
         >
           <div style={{ fontSize: 12, flex: "1 1 220px", lineHeight: 1.5 }}>
             <b>{settings.lastBackupAt ? `Last backup ${Math.floor((Date.now() - settings.lastBackupAt) / 86400000)} days ago.` : "No backup yet."}</b> Your
@@ -171,7 +193,11 @@ export default function TodayPage(p) {
                 role="tab"
                 aria-selected={totalsFrame === k}
                 onClick={() => setTotalsFrame(k)}
-                style={{ ...btn(totalsFrame === k ? C.ink : "transparent", totalsFrame === k ? C.paper : C.ink), padding: "6px 12px", borderLeft: i ? `1px solid ${C.rule}` : "none" }}
+                style={{
+                  ...btn(totalsFrame === k ? C.ink : "transparent", totalsFrame === k ? C.paper : C.ink),
+                  padding: "6px 12px",
+                  borderLeft: i ? `1px solid ${C.rule}` : "none",
+                }}
               >
                 {l}
               </button>
@@ -242,10 +268,40 @@ export default function TodayPage(p) {
         )}
       </div>
 
+      {/* TODAY'S BLOCKS */}
+      <div style={{ padding: "18px 20px 18px", borderBottom: `2px solid ${C.ink}` }}>
+        <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>TODAY'S BLOCKS</div>
+        <EntryList
+          list={todays}
+          subjects={subjects}
+          money={money}
+          onSave={p.onSave}
+          onDelete={p.onDelete}
+          emptyText="No blocks yet today. Pick a subject, start the clock, and note what you got done when you stop."
+        />
+        {recent.length > 0 && (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "22px 0 10px", gap: 8 }}>
+              <div style={{ ...h2, fontSize: 16 }}>EARLIER</div>
+              <button style={linkBtn} onClick={() => go("/ledger")}>
+                full ledger →
+              </button>
+            </div>
+            <EntryList list={recent} showDate subjects={subjects} money={money} onSave={p.onSave} onDelete={p.onDelete} />
+          </>
+        )}
+      </div>
       {/* THE RACE */}
       <div style={{ padding: "18px 20px", borderBottom: `2px solid ${C.ink}`, background: C.card }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-          <div style={h2}>THIS WEEK vs THE SHADOW</div>
+          <button
+            data-testid="race-toggle"
+            aria-expanded={showRace}
+            onClick={() => setShowRace(!showRace)}
+            style={{ ...h2, background: "none", border: "none", padding: 0, cursor: "pointer", color: C.ink, textAlign: "left" }}
+          >
+            {showRace ? "▾" : "▸"} THIS WEEK vs THE SHADOW
+          </button>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
             {race.weeksWithData > 0 && (
               <div
@@ -272,7 +328,7 @@ export default function TodayPage(p) {
           </div>
         </div>
 
-        {showPayslip && (
+        {showRace && showPayslip && (
           <div style={{ marginTop: 14, border: `1.5px solid ${C.ink}`, background: C.paper, padding: "14px 16px" }}>
             <div style={{ ...label, color: C.ink }}>Payslip · week of {fmtDay(payslip.ws)}</div>
             <table style={{ width: "100%", fontSize: 13, marginTop: 10, borderCollapse: "collapse" }}>
@@ -310,70 +366,50 @@ export default function TodayPage(p) {
           </div>
         )}
 
-        {race.weeksWithData === 0 ? (
-          <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 10 }}>
-            No shadow yet. This week becomes the baseline — everything you log now is the ghost you'll race next week.
-          </div>
-        ) : (
-          <div style={{ marginTop: 14 }}>
-            <RaceBar name="You" value={race.mine} max={barMax} fill={C.fill[3]} color={C.ink} />
-            <RaceBar
-              name="Shadow"
-              value={race.shadowNow}
-              max={barMax}
-              fill={`repeating-linear-gradient(45deg, ${C.shadow}, ${C.shadow} 5px, transparent 5px, transparent 9px)`}
-              color={C.shadow}
-            />
-            <div style={{ ...note, marginTop: 8 }}>
-              Shadow = trailing {race.weeksWithData}-week average of verified time, paced to this moment. Full-week target: {hrs(race.shadowFullWeek)} h.
-            </div>
-          </div>
-        )}
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10, marginTop: 14 }}>
-          <RecordTile
-            title="Day record"
-            value={`${hrs(recs.bestDay.min)} h`}
-            flag={recs.dayRecordIsToday && "★ NEW — SET TODAY"}
-            sub={recs.bestDay.key ? fmtDay(recs.bestDay.key) : "—"}
-            onClick={recs.bestDay.key ? () => go(`/insights/day/${recs.bestDay.key}`) : null}
-          />
-          <RecordTile
-            title="Week record"
-            value={`${hrs(recs.bestWeek.min)} h`}
-            flag={recs.weekRecordIsNow && "★ LIVE — THIS WEEK"}
-            sub={recs.bestWeek.key ? `week of ${fmtDay(recs.bestWeek.key)}` : "—"}
-            onClick={recs.bestWeek.key ? () => go(`/insights/week/${recs.bestWeek.key}`) : null}
-          />
-          <RecordTile
-            title="Today · verified"
-            value={fmtMin(recs.today)}
-            sub={recs.bestDay.min > recs.today ? `${fmtMin(recs.bestDay.min - recs.today)} to the record` : "record pace"}
-          />
-          <RecordTile title="Streak" value={`${stats.streak} d`} sub={`days in a row · best ${recs.longestStreak} d`} />
-        </div>
-      </div>
-
-      {/* TODAY'S BLOCKS */}
-      <div style={{ padding: "18px 20px 0" }}>
-        <div style={{ ...h2, fontSize: 16, marginBottom: 10 }}>TODAY'S BLOCKS</div>
-        <EntryList
-          list={todays}
-          subjects={subjects}
-          money={money}
-          onSave={p.onSave}
-          onDelete={p.onDelete}
-          emptyText="No blocks yet today. Pick a subject, start the clock, and note what you got done when you stop."
-        />
-        {recent.length > 0 && (
+        {showRace && (
           <>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "22px 0 10px", gap: 8 }}>
-              <div style={{ ...h2, fontSize: 16 }}>EARLIER</div>
-              <button style={linkBtn} onClick={() => go("/ledger")}>
-                full ledger →
-              </button>
+            {race.weeksWithData === 0 ? (
+              <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 10 }}>
+                No shadow yet. This week becomes the baseline — everything you log now is the ghost you'll race next week.
+              </div>
+            ) : (
+              <div style={{ marginTop: 14 }}>
+                <RaceBar name="You" value={race.mine} max={barMax} fill={C.fill[3]} color={C.ink} />
+                <RaceBar
+                  name="Shadow"
+                  value={race.shadowNow}
+                  max={barMax}
+                  fill={`repeating-linear-gradient(45deg, ${C.shadow}, ${C.shadow} 5px, transparent 5px, transparent 9px)`}
+                  color={C.shadow}
+                />
+                <div style={{ ...note, marginTop: 8 }}>
+                  Shadow = trailing {race.weeksWithData}-week average of verified time, paced to this moment. Full-week target: {hrs(race.shadowFullWeek)} h.
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 10, marginTop: 14 }}>
+              <RecordTile
+                title="Day record"
+                value={`${hrs(recs.bestDay.min)} h`}
+                flag={recs.dayRecordIsToday && "★ NEW — SET TODAY"}
+                sub={recs.bestDay.key ? fmtDay(recs.bestDay.key) : "—"}
+                onClick={recs.bestDay.key ? () => go(`/insights/day/${recs.bestDay.key}`) : null}
+              />
+              <RecordTile
+                title="Week record"
+                value={`${hrs(recs.bestWeek.min)} h`}
+                flag={recs.weekRecordIsNow && "★ LIVE — THIS WEEK"}
+                sub={recs.bestWeek.key ? `week of ${fmtDay(recs.bestWeek.key)}` : "—"}
+                onClick={recs.bestWeek.key ? () => go(`/insights/week/${recs.bestWeek.key}`) : null}
+              />
+              <RecordTile
+                title="Today · verified"
+                value={fmtMin(recs.today)}
+                sub={recs.bestDay.min > recs.today ? `${fmtMin(recs.bestDay.min - recs.today)} to the record` : "record pace"}
+              />
+              <RecordTile title="Streak" value={`${stats.streak} d`} sub={`days in a row · best ${recs.longestStreak} d`} />
             </div>
-            <EntryList list={recent} showDate subjects={subjects} money={money} onSave={p.onSave} onDelete={p.onDelete} />
           </>
         )}
       </div>
@@ -464,11 +500,11 @@ function Clock({
         <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
           {!running.pausedAt && <div className="pulse" style={{ width: 9, height: 9, background: subj.color, borderRadius: 9 }} />}
           {running.pausedAt && (
-            <div style={{ fontFamily: DISP, fontSize: 12, letterSpacing: "0.14em", color: C.inkSoft, border: `1px solid ${C.rule}`, padding: "2px 8px" }}>PAUSED</div>
+            <div style={{ fontFamily: DISP, fontSize: 12, letterSpacing: "0.14em", color: C.inkSoft, border: `1px solid ${C.rule}`, padding: "2px 8px" }}>
+              PAUSED
+            </div>
           )}
-          <div
-            style={{ fontFamily: DISP, fontSize: 38, fontWeight: 600, letterSpacing: "0.04em", lineHeight: 1, color: running.pausedAt ? C.inkSoft : C.ink }}
-          >
+          <div style={{ fontFamily: DISP, fontSize: 38, fontWeight: 600, letterSpacing: "0.04em", lineHeight: 1, color: running.pausedAt ? C.inkSoft : C.ink }}>
             {clockFmt(elapsedSec)}
           </div>
           <div style={{ flex: 1, minWidth: 160 }}>
