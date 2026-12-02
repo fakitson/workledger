@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import Heatmap from "../components/Heatmap";
 import { C, DISP, btn, card, ghostBtn, h2, label, note, toneColor } from "../theme";
 import { fmtDay, fmtMin, fmtMonth, hhmm, isValidKey, todayKey } from "../lib/dates";
 import {
@@ -175,6 +176,8 @@ export default function InsightsPage({ entries, settings, subjects, money, route
           <div style={{ ...note, marginTop: 6 }}>{fmtMin(sum.min - sum.knownStartMin)} logged without a start time isn't placed on the hour chart.</div>
         )}
       </div>
+
+      <Heatmap entries={entries} subjects={subjects} go={go} />
 
       {/* honest read */}
       <div style={{ padding: "16px 20px 6px" }}>
