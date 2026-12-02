@@ -290,3 +290,47 @@ export function countdownLabel(daysLeft) {
   if (n < 14) return `in ${n} days`;
   return `in ${Math.round(n / 7)} wks`;
 }
+
+/*
+  What to study next: the active study subject with the most pressing reason —
+  a close exam or deadline, falling behind this week's target, or not touched for days.
+  Returns { subject, reason, score } or null when nothing stands out.
+*/
+export function suggestNext(entries, subjects, plan, today) {
+  const study = subjects.filter((s) => s.active && s.kind === "study");
+  if (!study.length) return null;
+  const lastDay = {};
+  const todayMin = {};
+  (entries || []).forEach((e) => {
+    if (!lastDay[e.subject] || e.date > lastDay[e.subject]) lastDay[e.subject] = e.date;
+    if (e.date === today) todayMin[e.subject] = (todayMin[e.subject] || 0) + (Number(e.minutes) || 0);
+  });
+  const soon = upcoming(plan, today, 14, { overdueDays: 0 }).filter((d) => d.kind === "exam" || d.kind === "deadline");
+  const targets = Object.fromEntries(targetProgress(entries, subjects, plan, today).map((t) => [t.subject.id, t]));
+  const fmt = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${Math.round(m % 60)}m` : ""}` : `${Math.round(m)}m`);
+
+  let best = null;
+  study.forEach((s) => {
+    let score = 0;
+    const why = [];
+    const d = soon.find((x) => x.subject === s.id);
+    if (d) {
+      score += 100 / (d.daysLeft + 1);
+      why.push(`${d.kind === "exam" ? "exam" : d.title || "deadline"} ${countdownLabel(d.daysLeft)}`);
+    }
+    const t = targets[s.id];
+    if (t && t.status === "behind") {
+      const gap = t.paceMin - t.doneMin;
+      score += gap / 10;
+      why.push(`${fmt(gap)} behind this week's target`);
+    }
+    const idle = lastDay[s.id] ? daysBetween(lastDay[s.id], today) : null;
+    if (idle != null && idle >= 3) {
+      score += idle * 2;
+      why.push(`not touched for ${idle} days`);
+    }
+    score -= (todayMin[s.id] || 0) / 15;
+    if (why.length && score > 4 && (!best || score > best.score)) best = { subject: s, reason: why.slice(0, 2).join(" · "), score };
+  });
+  return best;
+}

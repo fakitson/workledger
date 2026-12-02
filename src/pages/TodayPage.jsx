@@ -5,6 +5,7 @@ import { dayFraction, isVerified, summarize } from "../lib/insights";
 import FocusView from "../components/FocusView";
 import EntryList from "../components/EntryList";
 import PlanPanel from "../components/PlanPanel";
+import { planFrom, suggestNext } from "../lib/plan";
 import Onboarding from "../components/Onboarding";
 import ReviewPrompt from "../components/ReviewPrompt";
 import { supabase } from "../supabaseClient";
@@ -456,6 +457,8 @@ function RecordTile({ title, value, flag, sub, onClick }) {
 }
 
 function Clock({
+  entries,
+  settings,
   running,
   elapsedSec,
   focusDone,
@@ -598,10 +601,22 @@ function Clock({
   }
 
   const suggestions = (picked && topics[picked.id]) || [];
+  const next = suggestNext(entries, subjects, planFrom(settings, subjects), todayKey());
   const can = !!picked && !inCooldown;
   return (
     <div style={{ padding: "18px 20px", borderBottom: `1px solid ${C.rule}` }}>
       <div style={{ ...h2, marginBottom: 10 }}>WHAT ARE YOU FOCUSING ON?</div>
+      {next && next.subject.id !== subjectField && (
+        <button
+          data-testid="suggest-next"
+          onClick={() => setSubjectField(next.subject.id)}
+          style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", width: "100%", textAlign: "left", cursor: "pointer", fontFamily: "inherit", color: C.ink, background: C.card, border: `1.5px dashed ${next.subject.color}`, padding: "8px 12px", marginBottom: 12 }}
+        >
+          <span style={{ ...label, color: next.subject.color }}>Study next →</span>
+          <span style={{ fontWeight: 600 }}>{next.subject.name}</span>
+          <span style={{ fontSize: 12, color: C.inkSoft }}>{next.reason}</span>
+        </button>
+      )}
       <SubjectPicker subjects={subjects} value={subjectField} onChange={setSubjectField} minutesBy={todayBy} hotkeys onSubjectsChange={onSubjectsChange} />
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap", marginTop: 16 }}>
         <div style={{ flex: "1 1 220px" }}>

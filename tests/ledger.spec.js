@@ -831,3 +831,21 @@ test("blocks export as a spreadsheet", async ({ page }) => {
   expect(lines[0]).toBe("date,start,minutes,hours,subject,kind,topic,note,mood,sprint,proof");
   expect(lines[1]).toContain(',90,1.50,"Statistics","study","Week 1 STATISTICS","said ""hi"", then left"');
 });
+
+test("Today suggests what to study next from a close exam", async ({ page }) => {
+  const soon = dayKey(addDays(new Date(), 3));
+  await seed(
+    page,
+    baseState([entry({ project: "Week 4 stats videos", minutes: 60 })], {
+      subjects: STARTER_SUBJECTS,
+      plan: { deadlines: [{ title: "DA exam", subject: "data-analytics", date: soon, kind: "exam" }], targets: {} },
+    })
+  );
+  await page.goto("/");
+  const chip = page.getByTestId("suggest-next");
+  await expect(chip).toContainText("Data Analytics");
+  await expect(chip).toContainText("exam in 3 days");
+  await chip.click();
+  await expect(page.getByTestId("pick-data-analytics")).toHaveAttribute("aria-checked", "true");
+  await expect(chip).toHaveCount(0);
+});
