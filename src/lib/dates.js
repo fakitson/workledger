@@ -25,6 +25,12 @@ export const weekStartKey = (k) => {
   return dayKey(addDays(d, -d.getDay()));
 };
 
+// Monday that starts the week containing day key `k` (for the weekly headline totals).
+export const mondayStartKey = (k) => {
+  const d = parseKey(k);
+  return dayKey(addDays(d, -((d.getDay() + 6) % 7)));
+};
+
 export const daysBetween = (a, b) => Math.round((parseKey(b) - parseKey(a)) / 86400000);
 
 export const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();

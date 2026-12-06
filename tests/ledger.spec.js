@@ -892,3 +892,26 @@ test("a running block can switch subject and topic without losing time", async (
   await expect(page.getByTestId("entry").first()).toContainText("SQL joins");
   await expect(page.getByTestId("entry").first()).toContainText("Data Analytics");
 });
+
+test("headline shows this week's study (Monday start); older weeks stay in all time", async ({ page }) => {
+  const now = new Date();
+  const monday = addDays(now, -((now.getDay() + 6) % 7));
+  await seed(page, {
+    entries: [
+      entry({ date: dayKey(monday), subject: "statistics", minutes: 50 }),
+      entry({ subject: "kickoff", minutes: 20 }),
+      entry({ date: dayKey(addDays(monday, -1)), subject: "statistics", minutes: 600 }),
+    ],
+    settings: { name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20, subjects: STARTER_SUBJECTS },
+    running: null,
+    lastProject: "",
+    world: [],
+  });
+  await page.goto("/");
+  const head = page.getByTestId("lifetime");
+  await expect(head).toContainText("Study this week");
+  await expect(head).toContainText("0h 50m");
+  await expect(head).toContainText("1h 10m");
+  await expect(head).not.toContainText("10h");
+  await expect(page.getByTestId("frames").getByRole("button").nth(3)).toContainText("11h 10m");
+});
