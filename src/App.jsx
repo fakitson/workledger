@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fetchRemote, getSyncStatus, hasPendingSync, lastSavedAt, loadState, onSyncStatus, planIsNewer, saveState } from "./storage";
 import { C, DISP, MONO, h2, input, isDark, label, linkBtn, nightColor, note } from "./theme";
 import { applyTheme, readTheme } from "./lib/themePref";
-import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
+import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, mondayStartKey } from "./lib/dates";
 import { isVerified, records } from "./lib/insights";
 import { buildBank, download, statementMarkdown } from "./lib/statement";
 import { PLOT_PRICE_MIN } from "./lib/world";
@@ -275,7 +275,7 @@ export default function WorkLedger() {
   const walletMin = stats.payMin - world.length * PLOT_PRICE_MIN;
 
   const frames = useMemo(() => {
-    const ws = weekStartKey(today);
+    const ws = mondayStartKey(today); // week runs Monday to Sunday
     const ms = today.slice(0, 8) + "01";
     return [
       { id: "day", title: "Today", t: subjectTotals(entries, subjects, today, today) },
@@ -284,7 +284,7 @@ export default function WorkLedger() {
       { id: "all", title: "All time", t: subjectTotals(entries, subjects) },
     ];
   }, [entries, subjects, today]);
-  const allTime = frames[3].t;
+  const thisWeek = frames[1].t;
 
   /* ---------- sprint end: chime, buzz, notify; keep the screen on while a sprint runs ---------- */
   const sprintKey = running?.mode === "focus" ? running.startedAt : null;
@@ -508,12 +508,12 @@ export default function WorkLedger() {
           </div>
           <div data-testid="lifetime" style={{ display: "flex", gap: 22, textAlign: "right", flexWrap: "wrap" }}>
             <div>
-              <div style={label}>Total study</div>
-              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.stamp, lineHeight: 1 }}>{fmtMin(allTime.study)}</div>
+              <div style={label}>Study this week</div>
+              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.stamp, lineHeight: 1 }}>{fmtMin(thisWeek.study)}</div>
             </div>
             <div>
-              <div style={label}>Total focus</div>
-              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, lineHeight: 1 }}>{fmtMin(allTime.focus)}</div>
+              <div style={label}>Focus this week</div>
+              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, lineHeight: 1 }}>{fmtMin(thisWeek.focus)}</div>
             </div>
             <div style={{ alignSelf: "flex-end" }}>
               <div style={label}>Wallet</div>
