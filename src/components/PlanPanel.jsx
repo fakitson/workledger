@@ -442,7 +442,7 @@ function TargetEditor({ subjects, targets, onSet }) {
   const total = Object.values(targets).reduce((a, b) => a + b, 0);
   return (
     <div data-testid="targets-editor" style={{ marginTop: 6 }}>
-      <div style={{ ...note, marginBottom: 4 }}>Hours per week (Sun–Sat). Tap − to 0 to drop a target.</div>
+      <div style={{ ...note, marginBottom: 4 }}>Hours per week (Mon–Sun). Tap − to 0 to drop a target.</div>
       {study.map((s) => (
         <Stepper key={s.id} s={s} hours={targets[s.id] || 0} onSet={onSet} />
       ))}

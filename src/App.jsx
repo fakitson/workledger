@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fetchRemote, getSyncStatus, hasPendingSync, lastSavedAt, loadState, onSyncStatus, planIsNewer, saveState } from "./storage";
 import { C, DISP, MONO, h2, input, isDark, label, linkBtn, nightColor, note } from "./theme";
 import { applyTheme, readTheme } from "./lib/themePref";
-import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, mondayStartKey } from "./lib/dates";
+import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
 import { isVerified, records } from "./lib/insights";
 import { buildBank, download, statementMarkdown } from "./lib/statement";
 import { PLOT_PRICE_MIN } from "./lib/world";
@@ -275,7 +275,7 @@ export default function WorkLedger() {
   const walletMin = stats.payMin - world.length * PLOT_PRICE_MIN;
 
   const frames = useMemo(() => {
-    const ws = mondayStartKey(today); // week runs Monday to Sunday
+    const ws = weekStartKey(today); // week runs Monday to Sunday
     const ms = today.slice(0, 8) + "01";
     return [
       { id: "day", title: "Today", t: subjectTotals(entries, subjects, today, today) },

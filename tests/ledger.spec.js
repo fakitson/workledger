@@ -4,7 +4,7 @@ import { STARTER_SUBJECTS } from "../src/lib/subjects.js";
 
 const KEY = "worklog:v1";
 
-/* Date helpers mirroring the app (local time, Sunday week start). */
+/* Date helpers mirroring the app (local time, Monday week start). */
 const dayKey = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const addDays = (d, n) => {
@@ -12,8 +12,8 @@ const addDays = (d, n) => {
   x.setDate(x.getDate() + n);
   return x;
 };
-// Sunday that starts the week containing `d`, minus `weeksBack` weeks.
-const sundayOf = (d, weeksBack = 0) => addDays(d, -d.getDay() - 7 * weeksBack);
+// Monday that starts the week containing `d`, minus `weeksBack` weeks.
+const mondayOf = (d, weeksBack = 0) => addDays(d, -((d.getDay() + 6) % 7) - 7 * weeksBack);
 
 const entry = (over) => ({
   id: crypto.randomUUID(),
@@ -168,17 +168,17 @@ test("edit an entry: reflection and rating save and persist", async ({ page }) =
   await expect(page.getByText(/Deep work went well/)).toBeVisible();
 });
 
-test("bank statement groups Sun-Sat and export markdown has correct structure", async ({ page }) => {
+test("bank statement groups Mon-Sun and export markdown has correct structure", async ({ page }) => {
   const now = new Date();
-  const wSunday = sundayOf(now, 2); // Sunday two weeks back
-  const wSaturday = addDays(wSunday, 6); // Saturday, same week
-  const nextSunday = addDays(wSunday, 7); // next week's Sunday
+  const wMonday = mondayOf(now, 2); // Monday two weeks back
+  const wSunday = addDays(wMonday, 6); // Sunday, same week
+  const nextMonday = addDays(wMonday, 7); // next week's Monday
   await seed(page, {
     entries: [
-      entry({ date: dayKey(wSunday), minutes: 60, project: "WeekA", output: "sunday work" }),
-      entry({ date: dayKey(wSaturday), minutes: 45, project: "WeekA", output: "saturday work" }),
-      entry({ date: dayKey(nextSunday), minutes: 30, project: "WeekB", output: "next week work" }),
-      entry({ date: dayKey(wSaturday), minutes: 25, project: "WeekA", output: "unverified work", evidence: "" }),
+      entry({ date: dayKey(wMonday), minutes: 60, project: "WeekA", output: "monday work" }),
+      entry({ date: dayKey(wSunday), minutes: 45, project: "WeekA", output: "sunday work" }),
+      entry({ date: dayKey(nextMonday), minutes: 30, project: "WeekB", output: "next week work" }),
+      entry({ date: dayKey(wSunday), minutes: 25, project: "WeekA", output: "unverified work", evidence: "" }),
     ],
     settings: { name: "Tester", rate: 25, currency: "EUR" },
     running: null,
@@ -187,15 +187,15 @@ test("bank statement groups Sun-Sat and export markdown has correct structure", 
   });
   await page.goto("/#/ledger");
 
-  // Sunday-start and Saturday-end land in the SAME week row; next Sunday starts a new one.
+  // Monday-start and Sunday-end land in the SAME week row; next Monday starts a new one.
   const weekRows = page.getByRole("button", { name: /WEEK OF/ });
   await expect(weekRows).toHaveCount(2);
 
   // Verified week total for week A: 60 + 45 = 1h 45m (unverified 25m excluded)
   await weekRows.last().click();
   await expect(page.getByText("1h 45m").first()).toBeVisible();
+  await expect(page.getByText("monday work")).toBeVisible();
   await expect(page.getByText("sunday work")).toBeVisible();
-  await expect(page.getByText("saturday work")).toBeVisible();
   await expect(page.getByText(/unverified today: 0h 25m/)).toBeVisible();
 
   // Export and verify markdown structure
@@ -205,20 +205,20 @@ test("bank statement groups Sun-Sat and export markdown has correct structure", 
   const md = fs.readFileSync(await download.path(), "utf-8");
 
   expect(md).toContain("# WORK STATEMENT — Tester");
-  // Week headers keyed by the Sunday, verified totals minute-exact
-  expect(md).toContain(`## Week of ${dayKey(wSunday)} — 1h 45m verified`);
-  expect(md).toContain(`## Week of ${dayKey(nextSunday)} — 0h 30m verified`);
+  // Week headers keyed by the Monday, verified totals minute-exact
+  expect(md).toContain(`## Week of ${dayKey(wMonday)} — 1h 45m verified`);
+  expect(md).toContain(`## Week of ${dayKey(nextMonday)} — 0h 30m verified`);
   // Day lines under the right week header, in ascending order
-  const weekAIdx = md.indexOf(`## Week of ${dayKey(wSunday)}`);
-  const weekBIdx = md.indexOf(`## Week of ${dayKey(nextSunday)}`);
-  const satIdx = md.indexOf(`**${dayKey(wSaturday)}**`);
+  const weekAIdx = md.indexOf(`## Week of ${dayKey(wMonday)}`);
+  const weekBIdx = md.indexOf(`## Week of ${dayKey(nextMonday)}`);
+  const satIdx = md.indexOf(`**${dayKey(wSunday)}**`);
   expect(weekAIdx).toBeGreaterThan(-1);
   expect(satIdx).toBeGreaterThan(weekAIdx);
   expect(satIdx).toBeLessThan(weekBIdx);
   // Entry lines: minute formatting + evidence link + unverified marker
-  expect(md).toContain("- `0h 45m` **WeekA** — saturday work · [evidence](https://example.com/evidence)");
+  expect(md).toContain("- `0h 45m` **WeekA** — sunday work · [evidence](https://example.com/evidence)");
   expect(md).toContain("- `0h 25m` **WeekA** — unverified work · _unverified_");
-  expect(md).toContain("- `1h 00m` **WeekA** — sunday work");
+  expect(md).toContain("- `1h 00m` **WeekA** — monday work");
 });
 
 test("export includes reflection and rating", async ({ page }) => {
@@ -914,4 +914,19 @@ test("headline shows this week's study (Monday start); older weeks stay in all t
   await expect(head).toContainText("1h 10m");
   await expect(head).not.toContainText("10h");
   await expect(page.getByTestId("frames").getByRole("button").nth(3)).toContainText("11h 10m");
+});
+
+test("a weekly review saved under the old Sunday key still shows for its Monday week", async ({ page }) => {
+  const monday = mondayOf(new Date());
+  const legacySunday = dayKey(addDays(monday, -1));
+  await seed(page, {
+    entries: [entry({ subject: "statistics", minutes: 40 })],
+    settings: {
+      name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20, subjects: STARTER_SUBJECTS,
+      reviews: { daily: {}, weekly: { [legacySunday]: { rating: 4, win: "legacywordx", priorities: [], doneAt: Date.now() } } },
+    },
+    running: null, lastProject: "", world: [],
+  });
+  await page.goto(`/#/review/week/${dayKey(monday)}`);
+  await expect(page.getByText("legacywordx").first()).toBeVisible();
 });

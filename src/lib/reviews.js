@@ -30,7 +30,11 @@ const reviewsOf = (settings) => {
 };
 
 export const getDaily = (settings, key) => reviewsOf(settings).daily[key] || null;
-export const getWeekly = (settings, wsKey) => reviewsOf(settings).weekly[wsKey] || null;
+// Reviews saved before weeks moved to Monday are keyed by the Sunday before; read those too.
+export const getWeekly = (settings, wsKey) => {
+  const w = reviewsOf(settings).weekly;
+  return w[wsKey] || w[shiftKey(wsKey, -1)] || null;
+};
 
 export function withDaily(settings, key, data) {
   const r = reviewsOf(settings);
@@ -43,8 +47,10 @@ export function withDaily(settings, key, data) {
 export function withWeekly(settings, wsKey, data) {
   const r = reviewsOf(settings);
   const weekly = { ...r.weekly };
-  if (data == null) delete weekly[wsKey];
-  else weekly[wsKey] = { ...data };
+  if (data == null) {
+    delete weekly[wsKey];
+    delete weekly[shiftKey(wsKey, -1)]; // and its pre-Monday-week copy, if any
+  } else weekly[wsKey] = { ...data };
   return { ...(settings || {}), reviews: { ...r, weekly } };
 }
 
@@ -134,7 +140,7 @@ export function dayFacts(entries, subjects, key) {
   return { key, ...f, funFacts: fun.slice(0, 4) };
 }
 
-const DOW = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DOW = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export function weekFacts(entries, subjects, wsKey) {
   const ws = weekStartKey(wsKey);
@@ -197,16 +203,12 @@ export function shouldPromptWeekly(settings, now = new Date()) {
   const dow = d.getDay();
   const inWindow = (dow === 5 && d.getHours() >= 17) || dow === 6 || dow === 0;
   if (!inWindow) return false;
-  // Sunday is the first day of the week, so on Sunday the week to wrap is the one that just ended.
-  const k = dayKey(d);
-  const ws = dow === 0 ? weekStartKey(shiftKey(k, -1)) : weekStartKey(k);
-  return !getWeekly(settings, ws);
+  // Weeks run Monday to Sunday, so Friday evening to Sunday all wrap the current week.
+  return !getWeekly(settings, weekStartKey(dayKey(d)));
 }
 
-/** Which week the weekly prompt is about (Sunday → last week). */
+/** Which week the weekly prompt is about (the current Monday–Sunday week). */
 export function promptWeekKey(now = new Date()) {
-  const d = new Date(now);
-  const k = dayKey(d);
-  return d.getDay() === 0 ? weekStartKey(shiftKey(k, -1)) : weekStartKey(k);
+  return weekStartKey(dayKey(new Date(now)));
 }
 
