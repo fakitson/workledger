@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, DISP, card, ghostBtn, h2, label, linkBtn, note } from "../theme";
-import { addDays, dayKey, fmtDay, fmtDayLong, fmtMin, fmtMonthShort, hrs, isValidKey, parseKey } from "../lib/dates";
+import { addDays, dayKey, fmtDay, fmtDayLong, fmtMin, fmtMonthShort, hrs, isValidKey, mondayOf, parseKey } from "../lib/dates";
 import { isVerified, summarize } from "../lib/insights";
 import { buildBank } from "../lib/statement";
 import EntryList from "../components/EntryList";
@@ -23,7 +23,7 @@ export default function LedgerPage({ entries, subjects, money, route, go, onSave
 
   const grid = useMemo(() => {
     const today = new Date();
-    const end = addDays(today, 6 - today.getDay());
+    const end = addDays(mondayOf(today), 6);
     const start = addDays(end, -(WEEKS * 7) + 1);
     const weeks = [];
     for (let w = 0; w < WEEKS; w++) {

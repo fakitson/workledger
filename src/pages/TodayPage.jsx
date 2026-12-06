@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, DISP, big, btn, ghostBtn, h2, input, label, linkBtn, note } from "../theme";
-import { addDays, clockFmt, dayKey, fmtDay, fmtMin, hhmm, hrs, shiftKey, todayKey, weekStartKey } from "../lib/dates";
+import { addDays, clockFmt, dayKey, dowMon, mondayOf, fmtDay, fmtMin, hhmm, hrs, shiftKey, todayKey, weekStartKey } from "../lib/dates";
 import { dayFraction, isVerified, summarize } from "../lib/insights";
 import FocusView from "../components/FocusView";
 import EntryList from "../components/EntryList";
@@ -67,8 +67,8 @@ export default function TodayPage(p) {
       if (isVerified(e)) verOn[e.date] = (verOn[e.date] || 0) + e.minutes;
     });
     const now = new Date();
-    const todayIdx = now.getDay();
-    const weekStart = addDays(now, -todayIdx);
+    const todayIdx = dowMon(now);
+    const weekStart = mondayOf(now);
     let mine = 0;
     for (let d = 0; d <= todayIdx; d++) mine += verOn[dayKey(addDays(weekStart, d))] || 0;
     const frac = dayFraction(now);
@@ -103,8 +103,8 @@ export default function TodayPage(p) {
   /* ---------- payslip ---------- */
   const payslip = useMemo(() => {
     const now = new Date();
-    const ws = dayKey(addDays(now, -now.getDay()));
-    const we = dayKey(addDays(now, 6 - now.getDay()));
+    const ws = dayKey(mondayOf(now));
+    const we = dayKey(addDays(mondayOf(now), 6));
     let baseMin = 0,
       focusMin = 0,
       abortMin = 0;
@@ -124,7 +124,7 @@ export default function TodayPage(p) {
       premiumMin: focusMin * 0.5,
       penaltyMin: abortMin * 0.5,
       totalHrs: baseMin + focusMin + abortMin,
-      isPayday: (now.getDay() === 5 && now.getHours() >= 18) || now.getDay() === 6,
+      isPayday: (now.getDay() === 5 && now.getHours() >= 18) || now.getDay() === 6 || now.getDay() === 0,
     };
   }, [entries, tick]);
 

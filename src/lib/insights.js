@@ -10,6 +10,7 @@ import {
   fmtMonthShort,
   hhmm,
   isValidKey,
+  mondayOf,
   parseKey,
   shiftKey,
   startMinuteOf,
@@ -40,7 +41,7 @@ export function periodRange(kind, anchor, firstKey = null) {
     prevAnchor = shiftKey(anchor, -1);
     nextAnchor = shiftKey(anchor, 1);
   } else if (kind === "week") {
-    const s = addDays(a, -a.getDay());
+    const s = mondayOf(a);
     start = dayKey(s);
     end = dayKey(addDays(s, 6));
     label = `${fmtDay(start)} – ${fmtDay(end)}`;
@@ -506,7 +507,7 @@ export function records(entries, now = new Date()) {
   const monthTotals = {};
   Object.entries(dayTotals).forEach(([k, m]) => {
     const d = parseKey(k);
-    const ws = dayKey(addDays(d, -d.getDay()));
+    const ws = dayKey(mondayOf(d));
     weekTotals[ws] = (weekTotals[ws] || 0) + m;
     monthTotals[k.slice(0, 7) + "-01"] = (monthTotals[k.slice(0, 7) + "-01"] || 0) + m;
   });
@@ -531,7 +532,7 @@ export function records(entries, now = new Date()) {
 
   const bestDay = best(dayTotals);
   const bestWeek = best(weekTotals);
-  const thisWeekKey = dayKey(addDays(now, -now.getDay()));
+  const thisWeekKey = dayKey(mondayOf(now));
   return {
     bestDay,
     bestWeek,

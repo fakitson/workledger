@@ -14,7 +14,7 @@
       kind,            // "exam" | "deadline" | "class" | "other", optional (default "deadline")
       done,            // bool, optional
     }],
-    targets: { [subjectId]: weeklyHours },   // number of hours per week (Sun–Sat); 0 or missing = no target
+    targets: { [subjectId]: weeklyHours },   // number of hours per week (Mon–Sun); 0 or missing = no target
     note: { text, from: "Claude", at: ISO string },  // optional; a short message shown on Today
     updatedAt: ISO string,                   // optional; set by every in-app change
   }
@@ -237,9 +237,9 @@ export const clearNote = (plan) => {
 const FALLBACK = (id) => ({ id, name: id, kind: "study", color: "#6E7F74", active: false });
 
 /**
- * Progress on this week's (Sun–Sat) targets, one row per subject with a target:
+ * Progress on this week's (Mon–Sun) targets, one row per subject with a target:
  * { subject, targetMin, doneMin, pct, paceMin, leftMin, daysLeft, perDayMin, status }
- * paceMin = target × (days Sun..today)/7. status: "done" | "ahead" | "on" | "behind".
+ * paceMin = target × (days Mon..today)/7. status: "done" | "ahead" | "on" | "behind".
  * opts.extra = { subject, min } adds a running block's minutes.
  */
 export function targetProgress(entries, subjects, plan, today, opts = {}) {
@@ -248,7 +248,7 @@ export function targetProgress(entries, subjects, plan, today, opts = {}) {
   const ws = weekStartKey(today);
   const totals = subjectTotals(entries || [], subjects, ws, shiftKey(ws, 6));
   const idx = subjectIndex(subjects);
-  const dayNo = daysBetween(ws, today) + 1; // 1 (Sun) .. 7 (Sat)
+  const dayNo = daysBetween(ws, today) + 1; // 1 (Mon) .. 7 (Sun)
   const frac = dayNo / 7;
   const order = (id) => {
     const i = subjects.findIndex((s) => s.id === id);

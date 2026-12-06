@@ -47,7 +47,7 @@ The header shows Today / This week / This month / All time totals on every page.
 - **Timer** with pause/resume, sprints (fixed 50′/90′ blocks with no pausing, 1.5× wallet bonus), and an accidental-start guard
 - **Sprints** = finished fixed-length blocks; given-up ones pay 0.5× and are called out in insights
 - **Goals** — daily and weekly hour targets (edit at the top); month/year goals scale from the weekly one
-- **Bank statement** — minute-exact, grouped week (Sun–Sat) → day → entry
+- **Bank statement** — minute-exact, grouped week (Mon–Sun) → day → entry
 - **Ghost race** against your trailing 4-week average, paced to the current moment
 - **Personal records** — best day, week, month, streaks, longest block (verified time only)
 - **Payslip** generation for the current week

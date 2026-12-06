@@ -1,13 +1,13 @@
-import { addDays, dayKey, fmtMin, isValidKey, parseKey } from "./dates";
+import { addDays, dayKey, mondayOf, fmtMin, isValidKey, parseKey } from "./dates";
 import { isVerified } from "./insights";
 
-/* Bank statement: weeks (Sun–Sat) -> days -> entries, minute-exact, newest week first. */
+/* Bank statement: weeks (Mon–Sun) -> days -> entries, minute-exact, newest week first. */
 export function buildBank(entries) {
   const weeks = {};
   entries.forEach((e) => {
     if (!isValidKey(e.date)) return;
     const d = parseKey(e.date);
-    const ws = dayKey(addDays(d, -d.getDay()));
+    const ws = dayKey(mondayOf(d));
     const w = (weeks[ws] = weeks[ws] || { ws, vMin: 0, payMin: 0, uMin: 0, days: {} });
     const day = (w.days[e.date] = w.days[e.date] || { vMin: 0, payMin: 0, uMin: 0, list: [] });
     day.list.push(e);

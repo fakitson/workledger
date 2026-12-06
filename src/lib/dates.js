@@ -20,16 +20,13 @@ export const shiftKey = (k, n) => dayKey(addDays(parseKey(k), n));
 
 export const todayKey = () => dayKey(new Date());
 
-export const weekStartKey = (k) => {
-  const d = parseKey(k);
-  return dayKey(addDays(d, -d.getDay()));
-};
+// Weeks run Monday to Sunday. 0 = Monday … 6 = Sunday.
+export const dowMon = (d) => (d.getDay() + 6) % 7;
 
-// Monday that starts the week containing day key `k` (for the weekly headline totals).
-export const mondayStartKey = (k) => {
-  const d = parseKey(k);
-  return dayKey(addDays(d, -((d.getDay() + 6) % 7)));
-};
+// Monday that starts the week containing `d`.
+export const mondayOf = (d) => addDays(d, -dowMon(d));
+
+export const weekStartKey = (k) => dayKey(mondayOf(parseKey(k)));
 
 export const daysBetween = (a, b) => Math.round((parseKey(b) - parseKey(a)) / 86400000);
 
