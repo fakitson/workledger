@@ -5,6 +5,7 @@ import { dayFraction, isVerified, summarize } from "../lib/insights";
 import FocusView from "../components/FocusView";
 import EntryList from "../components/EntryList";
 import PlanPanel from "../components/PlanPanel";
+import StudyPace from "../components/StudyPace";
 import { planFrom, suggestNext } from "../lib/plan";
 import Onboarding from "../components/Onboarding";
 import ReviewPrompt from "../components/ReviewPrompt";
@@ -178,6 +179,16 @@ export default function TodayPage(p) {
       <ReviewPrompt entries={entries} subjects={subjects} settings={settings} go={go} />
       {!p.running && <BreakCard entries={entries} breakUntil={p.breakUntil} setBreakUntil={p.setBreakUntil} tick={p.tick} />}
       <Clock {...p} todayBy={todayBy} />
+
+      <StudyPace
+        entries={entries}
+        subjects={subjects}
+        settings={settings}
+        updateSettings={p.updateSettings}
+        today={today}
+        tick={tick}
+        liveStudyMin={running && subjectIndex(subjects)[running.subject]?.kind === "study" ? Math.floor(elapsedSec / 60) : 0}
+      />
 
       <PlanPanel entries={entries} subjects={subjects} settings={settings} updateSettings={p.updateSettings} />
 

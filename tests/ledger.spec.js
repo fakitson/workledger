@@ -930,3 +930,50 @@ test("a weekly review saved under the old Sunday key still shows for its Monday 
   await page.goto(`/#/review/week/${dayKey(monday)}`);
   await expect(page.getByText("legacywordx").first()).toBeVisible();
 });
+
+test("study pace: weekly study target, left, needed per day, normal-week averages, holidays", async ({ page }) => {
+  const now = new Date();
+  const mon = mondayOf(now);
+  const lastMon = mondayOf(now, 1);
+  const breakMon = mondayOf(now, 2);
+  const entries = [
+    // this week: 2h statistics on Monday + 1h Kickoff (not study)
+    entry({ date: dayKey(mon), minutes: 120, subject: "statistics" }),
+    entry({ date: dayKey(mon), minutes: 60, subject: "kickoff" }),
+    // last week (normal): 5 x 2h weekdays + 2 x 1h weekend = 12h
+    ...[0, 1, 2, 3, 4].map((i) => entry({ date: dayKey(addDays(lastMon, i)), minutes: 120, subject: "data-analytics" })),
+    ...[5, 6].map((i) => entry({ date: dayKey(addDays(lastMon, i)), minutes: 60, subject: "org-behaviour" })),
+    // the week before was a holiday: excluded from averages
+    entry({ date: dayKey(breakMon), minutes: 600, subject: "statistics" }),
+  ];
+  await seed(page, {
+    entries,
+    settings: {
+      name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20, subjects: STARTER_SUBJECTS,
+      plan: { deadlines: [], targets: {}, breaks: [{ label: "Test trip", from: dayKey(breakMon), to: dayKey(addDays(breakMon, 6)), hours: 0 }] },
+    },
+    running: null, lastProject: "", world: [],
+  });
+  await page.goto("/");
+  const pace = page.getByTestId("study-pace");
+  await expect(pace).toContainText("20H WEEK");
+  await expect(page.getByTestId("pace-done")).toContainText("2h");
+  await expect(page.getByTestId("pace-left")).toContainText("18h");
+  await expect(page.getByTestId("avg-week")).toContainText("12h");
+  await expect(page.getByTestId("avg-weekday")).toContainText("2h/day");
+  await expect(page.getByTestId("avg-weekend")).toContainText("1h/day");
+  await expect(page.getByTestId("avg-hits")).toContainText("0/1");
+  await expect(page.getByTestId("header-study-target")).toContainText("of 20h");
+
+  // change target and add a holiday covering this whole week -> no target
+  await page.getByTestId("pace-edit").click();
+  await page.getByTestId("pace-weekly").fill("25");
+  await expect(pace).toContainText("25H WEEK");
+  await page.getByTestId("pace-break-add").click();
+  await page.getByLabel("Holiday name").fill("Carnival");
+  await page.getByLabel("Holiday from").fill(dayKey(mon));
+  await page.getByLabel("Holiday to").fill(dayKey(addDays(mon, 6)));
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByTestId("pace-break-row")).toHaveCount(2);
+  await expect(page.getByTestId("pace-status")).toContainText("BREAK WEEK");
+});

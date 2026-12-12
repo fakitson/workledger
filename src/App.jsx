@@ -23,6 +23,8 @@ import WorldPage from "./pages/WorldPage";
 import ReviewPage from "./pages/ReviewPage";
 import SubjectPage from "./pages/SubjectPage";
 import { crossed } from "./lib/milestones";
+import { planFrom } from "./lib/plan";
+import { weekPace } from "./lib/pace";
 
 const CURRENCIES = { EUR: "€", USD: "$", GBP: "£", BRL: "R$" };
 export const DEFAULT_SETTINGS = { name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20 };
@@ -285,6 +287,7 @@ export default function WorkLedger() {
     ];
   }, [entries, subjects, today]);
   const thisWeek = frames[1].t;
+  const weekStudyTarget = useMemo(() => weekPace([], subjects, planFrom(settings, subjects), today).target, [settings, subjects, today]);
 
   /* ---------- sprint end: chime, buzz, notify; keep the screen on while a sprint runs ---------- */
   const sprintKey = running?.mode === "focus" ? running.startedAt : null;
@@ -510,6 +513,11 @@ export default function WorkLedger() {
             <div>
               <div style={label}>Study this week</div>
               <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.stamp, lineHeight: 1 }}>{fmtMin(thisWeek.study)}</div>
+              {weekStudyTarget > 0 && (
+                <div data-testid="header-study-target" style={{ ...note, marginTop: 3, color: thisWeek.study >= weekStudyTarget ? C.forest : C.inkSoft }}>
+                  of {fmtMin(weekStudyTarget).replace(" 00m", "h")} · {thisWeek.study >= weekStudyTarget ? "hit ✓" : `${fmtMin(weekStudyTarget - thisWeek.study)} left`}
+                </div>
+              )}
             </div>
             <div>
               <div style={label}>Focus this week</div>

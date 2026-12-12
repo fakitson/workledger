@@ -1,0 +1,133 @@
+/*
+  Study pace against a weekly study-only target (plan.weeklyStudy, default 20 h).
+  Only subjects of kind "study" count. Breaks (plan.breaks) lower the target for
+  the days they cover: a week's target is the sum of its day targets, where a
+  normal day is weekly/7 and a break day is break.hours/7 (0 = excluded).
+*/
+import { daysBetween, dowMon, parseKey, shiftKey, weekStartKey } from "./dates";
+import { subjectIndex, subjectOf } from "./subjects";
+import { dayFraction } from "./insights";
+
+export const DEFAULT_WEEKLY_STUDY = 20;
+
+export const weeklyStudyOf = (plan) => (typeof plan?.weeklyStudy === "number" ? plan.weeklyStudy : DEFAULT_WEEKLY_STUDY);
+
+/** The break covering `day`, or null. Overlaps resolve to the lowest target. */
+export function breakOn(day, breaks) {
+  let hit = null;
+  for (const b of breaks || []) if (day >= b.from && day <= b.to && (!hit || b.hours < hit.hours)) hit = b;
+  return hit;
+}
+
+export const dayTargetMin = (day, plan) => {
+  const b = breakOn(day, plan?.breaks);
+  return ((b ? b.hours : weeklyStudyOf(plan)) * 60) / 7;
+};
+
+/** Study minutes per day: { "YYYY-MM-DD": min } */
+export function studyByDay(entries, subjects) {
+  const idx = subjectIndex(subjects);
+  const out = {};
+  for (const e of entries || []) {
+    if (subjectOf(idx, e).kind !== "study") continue;
+    out[e.date] = (out[e.date] || 0) + Math.max(0, Number(e.minutes) || 0);
+  }
+  return out;
+}
+
+const TOL = 30; // minutes either side of pace that still count as "on pace"
+
+/**
+ * This week (Mon–Sun) so far. liveMin = minutes of a running study block.
+ * Returns { ws, days:[{key,done,target,isBreak,isToday,isPast}], target, done, left,
+ *           expected, gap, remainingDays, perDay, status, breaks }
+ */
+export function weekPace(entries, subjects, plan, today, liveMin = 0, now = new Date()) {
+  const by = studyByDay(entries, subjects);
+  const ws = weekStartKey(today);
+  const frac = dayFraction(now);
+  const days = [];
+  let target = 0,
+    done = 0,
+    expected = 0,
+    remainingDays = 0;
+  const breaks = new Map();
+  for (let i = 0; i < 7; i++) {
+    const key = shiftKey(ws, i);
+    const t = dayTargetMin(key, plan);
+    const b = breakOn(key, plan?.breaks);
+    if (b) breaks.set(b.id, b);
+    const d = (by[key] || 0) + (key === today ? liveMin : 0);
+    target += t;
+    done += d;
+    if (key < today) expected += t;
+    else if (key === today) expected += t * frac;
+    if (key >= today && t > 0) remainingDays++;
+    days.push({ key, done: d, target: t, isBreak: !!b, isToday: key === today, isPast: key < today });
+  }
+  const left = Math.max(0, target - done);
+  const gap = done - expected;
+  const status = target <= 0 ? "off" : done >= target ? "done" : gap >= TOL ? "ahead" : gap <= -TOL ? "behind" : "on";
+  return { ws, days, target, done, left, expected, gap, remainingDays, perDay: remainingDays ? left / remainingDays : left, status, breaks: [...breaks.values()] };
+}
+
+/**
+ * Completed weeks before this one, starting at the first week with any study.
+ * Each: { ws, study, weekday, weekend, target, hasBreak, hit }.
+ */
+export function pastWeeks(entries, subjects, plan, today) {
+  const by = studyByDay(entries, subjects);
+  const keys = Object.keys(by).filter((k) => by[k] > 0).sort();
+  if (!keys.length) return [];
+  const thisWs = weekStartKey(today);
+  const out = [];
+  for (let ws = weekStartKey(keys[0]); ws < thisWs; ws = shiftKey(ws, 7)) {
+    let weekday = 0,
+      weekend = 0,
+      target = 0,
+      hasBreak = false;
+    for (let i = 0; i < 7; i++) {
+      const k = shiftKey(ws, i);
+      const m = by[k] || 0;
+      if (i < 5) weekday += m;
+      else weekend += m;
+      target += dayTargetMin(k, plan);
+      if (breakOn(k, plan?.breaks)) hasBreak = true;
+    }
+    const study = weekday + weekend;
+    out.push({ ws, study, weekday, weekend, target, hasBreak, hit: target > 0 && study >= target - 0.5 });
+  }
+  return out;
+}
+
+/**
+ * Averages over the last `n` NORMAL completed weeks (no break days).
+ * { weeks, count, perWeek, weekdayPerDay, weekendPerDay, weekdayPerWeek, weekendPerWeek, hits, best }
+ */
+export function normalWeekAverages(entries, subjects, plan, today, n = 8) {
+  const all = pastWeeks(entries, subjects, plan, today).filter((w) => !w.hasBreak);
+  const weeks = n ? all.slice(-n) : all;
+  const count = weeks.length;
+  const sum = (f) => weeks.reduce((a, w) => a + f(w), 0);
+  if (!count) return { weeks, count: 0, perWeek: 0, weekdayPerDay: 0, weekendPerDay: 0, weekdayPerWeek: 0, weekendPerWeek: 0, hits: 0, best: null };
+  const wd = sum((w) => w.weekday) / count;
+  const we = sum((w) => w.weekend) / count;
+  return {
+    weeks,
+    count,
+    perWeek: wd + we,
+    weekdayPerWeek: wd,
+    weekendPerWeek: we,
+    weekdayPerDay: wd / 5,
+    weekendPerDay: we / 2,
+    hits: weeks.filter((w) => w.hit).length,
+    best: weeks.reduce((b, w) => (!b || w.study > b.study ? w : b), null),
+  };
+}
+
+/** Upcoming / current breaks (ending today or later), soonest first. */
+export const upcomingBreaks = (plan, today) => (plan?.breaks || []).filter((b) => b.to >= today);
+
+export const breakDays = (b) => daysBetween(b.from, b.to) + 1;
+
+export const isWeekend = (key) => dowMon(parseKey(key)) >= 5;
