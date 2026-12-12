@@ -14,6 +14,7 @@ A focus-time tracker styled as a paper timesheet, built mainly for studying. Eve
 
 - **Ending a block** is one tap: pick a face (😩 → 🤩) and it's saved. Notes, proof and edits are optional, behind "add a note".
 - **Review** tab: a ~30-second all-taps daily review (mood, energy, MVP subject, tomorrow's #1) that ends with a day stamp, and "Week wrapped" at the end of the week. Today shows a prompt after 18:00 / from Friday evening.
+- **Study pace** on Today: study-only hours this week against a weekly target (default 20 h, `plan.weeklyStudy`), what's left, what it takes per remaining day, and whether you're ahead/on pace/behind right now. Below it, your normal week: average study per non-holiday week, split weekday vs weekend, and weeks on target. Holidays (`plan.breaks`: `{label, from, to, hours}`; hours 0 = no target) lower the target for the days they cover and are left out of the averages. Editable under "target & holidays".
 - **Coming up** on Today: deadlines with countdowns, weekly hour targets per subject with pace, and a short note.
 - **Onboarding**: a new ledger asks for your courses and other focus areas; nothing personal is built in.
 - **Accounts**: every browser starts as an anonymous ledger. Settings → "Save this ledger to my email" ties it to an email (same data); on another device "sign in" emails a link and merges anything logged there into the account.

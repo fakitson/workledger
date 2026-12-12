@@ -16,6 +16,14 @@
     }],
     targets: { [subjectId]: weeklyHours },   // number of hours per week (Mon–Sun); 0 or missing = no target
     note: { text, from: "Claude", at: ISO string },  // optional; a short message shown on Today
+    weeklyStudy: 20,                         // study-only target, hours per normal week (default 20 when missing)
+    breaks: [{                               // holidays / trips: weeks with a lower (or no) study target
+      id,                                    // optional when hand-written
+      label,                                 // "Christmas recess", "Brazil trip"
+      from, to,                              // "YYYY-MM-DD", both inclusive
+      hours,                                 // weekly study target during the break; 0 = excluded entirely
+      source,                                // optional, e.g. "calendar"
+    }],
     updatedAt: ISO string,                   // optional; set by every in-app change
   }
 
@@ -101,6 +109,27 @@ const normNote = (n) => {
   return out;
 };
 
+function normBreaks(list) {
+  const out = [];
+  const seen = new Set();
+  for (const b of list) {
+    if (!b || typeof b !== "object") continue;
+    let from = normDate(b.from ?? b.start)?.date;
+    let to = normDate(b.to ?? b.end ?? b.from ?? b.start)?.date;
+    if (!from || !to) continue;
+    if (to < from) [from, to] = [to, from];
+    const label = String(b.label ?? b.title ?? b.name ?? "").trim() || "Break";
+    const h = parseFloat(String(b.hours ?? 0).replace(",", "."));
+    let id = b.id != null && String(b.id).trim() ? String(b.id).trim() : hashId(`brk|${label}|${from}`);
+    while (seen.has(id)) id += "-2";
+    seen.add(id);
+    const row = { id, label, from, to, hours: Number.isFinite(h) && h > 0 ? Math.min(100, roundHalf(h)) : 0 };
+    if (typeof b.source === "string" && b.source) row.source = b.source;
+    out.push(row);
+  }
+  return out.sort((a, b) => a.from.localeCompare(b.from));
+}
+
 export const EMPTY_PLAN = { deadlines: [], targets: {} };
 
 /**
@@ -154,6 +183,9 @@ export function planFrom(settings, subjects = null) {
   }
 
   const plan = { deadlines, targets };
+  const ws = parseFloat(String(raw.weeklyStudy ?? "").replace(",", "."));
+  if (Number.isFinite(ws) && ws >= 0) plan.weeklyStudy = Math.min(100, roundHalf(ws));
+  if (Array.isArray(raw.breaks)) plan.breaks = normBreaks(raw.breaks);
   const note = normNote(raw.note);
   if (note) plan.note = note;
   if (typeof raw.updatedAt === "string") plan.updatedAt = raw.updatedAt;
