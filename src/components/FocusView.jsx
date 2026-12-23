@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { C, DISP, btn, ghostBtn } from "../theme";
+import { C, FONT, btn, ghostBtn } from "../theme";
 import { clockFmt } from "../lib/dates";
 import { keepAwake } from "../lib/alerts";
 
@@ -47,16 +47,16 @@ export default function FocusView({ running, subject, elapsedSec, focusDone, foc
       <button aria-label="Close focus view" onClick={onClose} style={{ position: "absolute", top: 14, right: 16, background: "none", border: "none", color: C.inkSoft, fontSize: 26, cursor: "pointer" }}>
         ×
       </button>
-      <div style={{ fontFamily: DISP, fontSize: 16, letterSpacing: "0.18em", textTransform: "uppercase", color: subject.color }}>{subject.name}</div>
-      {running.project && running.project !== subject.name && <div style={{ fontSize: 14, color: C.inkSoft, marginTop: 4, textAlign: "center" }}>{running.project}</div>}
+      <div style={{ fontFamily: FONT, fontSize: 16, color: subject.color }}>{subject.name}</div>
+      {running.project && running.project !== subject.name && <div style={{ fontSize: 15, color: C.inkSoft, marginTop: 4, textAlign: "center" }}>{running.project}</div>}
       <div
         data-testid="focus-clock"
         style={{
-          fontFamily: DISP,
+          fontFamily: FONT,
           fontWeight: 600,
           fontSize: "min(26vw, 30vh)",
           lineHeight: 1,
-          letterSpacing: "0.02em",
+          
           marginTop: 16,
           color: paused ? C.inkSoft : C.ink,
           fontVariantNumeric: "tabular-nums",
@@ -64,8 +64,8 @@ export default function FocusView({ running, subject, elapsedSec, focusDone, foc
       >
         {shown < 3600 ? clockFmt(shown).slice(3) : clockFmt(shown)}
       </div>
-      <div style={{ fontFamily: DISP, fontSize: 13, letterSpacing: "0.16em", color: sprint ? C.gold : C.inkSoft, marginTop: 10, textTransform: "uppercase" }}>
-        {paused ? "paused" : sprint ? (focusDone ? "sprint done · finish whenever" : `left of your ${running.targetMin}′ sprint`) : "focusing"}
+      <div style={{ fontFamily: FONT, fontSize: 14, color: sprint ? C.gold : C.inkSoft, marginTop: 10 }}>
+        {paused ? "paused" : sprint ? (focusDone ? "sprint done · finish whenever" : `left of your ${running.targetMin} min sprint`) : subject.kind === "study" ? "studying" : "working"}
       </div>
       {sprint && (
         <div style={{ width: "min(520px, 80vw)", height: 8, background: C.paperDeep, marginTop: 18 }}>

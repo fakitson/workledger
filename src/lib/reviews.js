@@ -7,7 +7,7 @@
   }
   All helpers are pure; the with* ones return new settings objects.
 */
-import { dayKey, fmtMin, hhmm, shiftKey, startMinuteOf, weekStartKey } from "./dates";
+import { dayKey, dur, hhmm, shiftKey, startMinuteOf, weekStartKey } from "./dates";
 import { subjectIndex, subjectOf, subjectTotals } from "./subjects";
 
 export const MOODS = [
@@ -126,15 +126,15 @@ export function dayFacts(entries, subjects, key) {
   const fun = [];
   const seed = seedOf(key);
   if (f.blocks) {
-    if (f.longest) fun.push(`Longest block: ${fmtMin(f.longest.minutes).replace(/^0h /, "")} of ${f.longest.subject.name}.`);
+    if (f.longest) fun.push(`Longest block: ${dur(f.longest.minutes).replace(/^0h /, "")} of ${f.longest.subject.name}.`);
     if (f.studySubjects >= 3) fun.push(`You studied ${f.studySubjects} subjects today — ${pick(["juggler.", "full rotation.", "a little of everything."], seed)}`);
     else if (f.studySubjects === 1 && f.study >= 90) fun.push(`All-in on ${f.topStudy.name}. Deep dive.`);
     if (f.firstStart != null && f.firstStart < 9 * 60) fun.push(`Early bird: first block started ${hhmm(f.firstStart)}.`);
     if (f.lastEndRaw != null && f.lastEndRaw >= 22 * 60) fun.push(`Night owl: last block ended ${hhmm(f.lastEndRaw)}.`);
     if (f.blocks >= 4) fun.push(`${f.blocks} blocks today. ${pick(["Steady.", "Machine.", "Nice rhythm."], seed)}`);
-    if (f.focus >= 360) fun.push(`${fmtMin(f.focus)} of focus. That's a proper shift.`);
+    if (f.focus >= 360) fun.push(`${dur(f.focus)} logged. That's a proper shift.`);
     else if (f.study > 0 && f.study < 45) fun.push("Small day, still counts. Momentum is momentum.");
-    if (f.focus > f.study && f.study > 0) fun.push(`${fmtMin(f.focus - f.study)} on other focus on top.`);
+    if (f.focus > f.study && f.study > 0) fun.push(`${dur(f.focus - f.study)} of other work on top.`);
     if (f.moodAvg != null) fun.push(`Blocks felt ${MOODS[Math.round(f.moodAvg) - 1].word} on average ${MOODS[Math.round(f.moodAvg) - 1].emoji}`);
   }
   return { key, ...f, funFacts: fun.slice(0, 4) };
@@ -153,7 +153,7 @@ export function weekFacts(entries, subjects, wsKey) {
     const t = subjectTotals(f.list, subjects || [], k, k);
     days.push({ key: k, dow: DOW[i], study: t.study, focus: t.focus, blocks: t.blocks });
   }
-  const best = days.reduce((b, d) => (d.focus > (b?.focus || 0) ? d : b), null);
+  const best = days.reduce((b, d) => (d.study > (b?.study || 0) ? d : b), null);
   const activeDays = days.filter((d) => d.focus > 0).length;
   const vsPrevPct = prev.study > 0 ? Math.round(((f.study - prev.study) / prev.study) * 100) : null;
   const vsPrevFocusPct = prev.focus > 0 ? Math.round(((f.focus - prev.focus) / prev.focus) * 100) : null;
@@ -162,8 +162,8 @@ export function weekFacts(entries, subjects, wsKey) {
   const fun = [];
   const seed = seedOf(ws);
   if (f.blocks) {
-    if (best) fun.push(`${best.dow} was your power day: ${fmtMin(best.focus)}.`);
-    if (f.longest) fun.push(`Longest block: ${fmtMin(f.longest.minutes).replace(/^0h /, "")} of ${f.longest.subject.name}.`);
+    if (best) fun.push(`${best.dow} was your best study day: ${dur(best.study)}.`);
+    if (f.longest) fun.push(`Longest block: ${dur(f.longest.minutes).replace(/^0h /, "")} of ${f.longest.subject.name}.`);
     if (vsPrevPct != null) {
       if (vsPrevPct >= 10) fun.push(`Study up ${vsPrevPct}% on last week. ${pick(["Climbing.", "Look at you.", "Trending up."], seed)}`);
       else if (vsPrevPct <= -10) fun.push(`Study down ${Math.abs(vsPrevPct)}% on last week — weeks breathe, that's fine.`);
@@ -174,7 +174,7 @@ export function weekFacts(entries, subjects, wsKey) {
     if (f.studySubjects >= 3) fun.push(`${f.studySubjects} subjects in the mix.`);
     if (f.topStudy) fun.push(`${f.topStudy.name} got the most love.`);
   }
-  return { ws, we, ...f, days, best: best && best.focus > 0 ? best : null, activeDays, prevStudy: prev.study, prevFocus: prev.focus, vsPrevPct, vsPrevFocusPct, topBlocks, funFacts: fun.slice(0, 4) };
+  return { ws, we, ...f, days, best, activeDays, prevStudy: prev.study, prevFocus: prev.focus, vsPrevPct, vsPrevFocusPct, topBlocks, funFacts: fun.slice(0, 4) };
 }
 
 /** Average daily-review mood across a week, or null. */

@@ -1,6 +1,6 @@
 import React from "react";
-import { C, DISP, label } from "../theme";
-import { fmtMin } from "../lib/dates";
+import { C, FONT, label } from "../theme";
+import { dur } from "../lib/dates";
 
 /* Stacked focus / other-work columns with an optional per-bar goal marker. */
 // With `subjects`, columns stack by subject colour; otherwise sprint vs regular time.
@@ -8,7 +8,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
   const order = subjects ? subjects.map((s) => s.id) : [];
   const colorOf = (id) => subjects?.find((s) => s.id === id)?.color || C.shadow;
   const present = subjects ? subjects.filter((s) => bars.some((b) => b.by && b.by[s.id] > 0)) : [];
-  const peak = Math.max(60, ...bars.map((b) => Math.max(b.f + b.o, b.target || 0)));
+  const peak = Math.max(60, ...bars.map((b) => Math.max(b.f + b.o, (b.target || 0) * 1.05)));
   const topH = Math.ceil(peak / 60);
   const step = topH <= 6 ? 1 : topH <= 12 ? 2 : Math.ceil(topH / 5);
   const scaleH = Math.ceil(topH / step) * step;
@@ -23,14 +23,14 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
       <div style={{ display: "flex", gap: 6 }}>
         <div style={{ position: "relative", width: 26, height, flexShrink: 0 }}>
           {lines.map((h) => (
-            <div key={h} style={{ position: "absolute", right: 0, bottom: `calc(${(h / scaleH) * 100}% - 6px)`, fontSize: 9, color: C.inkSoft }}>
+            <div key={h} style={{ position: "absolute", right: 0, bottom: `calc(${(h / scaleH) * 100}% - 6px)`, fontSize: 11, color: C.inkSoft }}>
               {h}h
             </div>
           ))}
         </div>
         <div style={{ flex: 1, overflowX: "auto", minWidth: 0 }}>
           <div style={{ minWidth: bars.length * (bars.length > 40 ? 6 : 10) }}>
-            <div style={{ position: "relative", height, display: "flex", alignItems: "stretch", gap, borderBottom: `1.5px solid ${C.ink}` }}>
+            <div style={{ position: "relative", height, display: "flex", alignItems: "stretch", gap, borderBottom: `1px solid ${C.rule}` }}>
               {lines.map((h) => (
                 <div
                   key={h}
@@ -39,8 +39,8 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
               ))}
               {bars.map((b) => {
                 const total = b.f + b.o;
-                const tip = `${b.label} — ${total ? fmtMin(total) : "nothing"}${subjects && b.by ? Object.entries(b.by).filter(([, v]) => v > 0).map(([id, v]) => ` · ${subjects.find((s) => s.id === id)?.name || "Unsorted"} ${fmtMin(v)}`).join("") : b.f ? ` (sprints ${fmtMin(b.f)})` : ""}${
-                  b.target ? ` · goal ${fmtMin(b.target)}` : ""
+                const tip = `${b.label} — ${total ? dur(total) : "nothing"}${subjects && b.by ? Object.entries(b.by).filter(([, v]) => v > 0).map(([id, v]) => ` · ${subjects.find((s) => s.id === id)?.name || "Unsorted"} ${dur(v)}`).join("") : b.f ? ` (sprints ${dur(b.f)})` : ""}${
+                  b.target ? ` · goal ${dur(b.target)}` : ""
                 }`;
                 return (
                   <button
@@ -81,7 +81,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
                           left: -gap / 2,
                           right: -gap / 2,
                           bottom: `${(b.target / scale) * 100}%`,
-                          borderTop: `1.5px dashed ${C.red}`,
+                          borderTop: `1px dashed ${C.inkSoft}`,
                           pointerEvents: "none",
                         }}
                       />
@@ -97,7 +97,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
                   style={{
                     flex: 1,
                     minWidth: 0,
-                    fontSize: 9,
+                    fontSize: 11,
                     textAlign: "center",
                     whiteSpace: "nowrap",
                     overflow: "visible",
@@ -112,7 +112,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
           </div>
         </div>
       </div>
-      <div style={{ display: "flex", gap: 14, marginTop: 10, fontSize: 11, color: C.inkSoft, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 14, marginTop: 10, fontSize: 13, color: C.inkSoft, flexWrap: "wrap" }}>
         {subjects ? (
           present.map((s) => <Swatch key={s.id} color={s.color} text={s.name} />)
         ) : (
@@ -123,7 +123,7 @@ export function BarChart({ bars, height = 150, onBar, targetLabel = "Daily goal"
         )}
         {hasTarget && (
           <span style={{ display: "flex", gap: 5, alignItems: "center" }}>
-            <span style={{ width: 14, borderTop: `1.5px dashed ${C.red}` }} /> {targetLabel}
+            <span style={{ width: 14, borderTop: `1px dashed ${C.inkSoft}` }} /> {targetLabel}
           </span>
         )}
       </div>
@@ -141,11 +141,11 @@ export function Stat({ title, value, sub, color, onClick, testId }) {
   const body = (
     <>
       <div style={label}>{title}</div>
-      <div style={{ fontFamily: DISP, fontSize: 26, fontWeight: 600, lineHeight: 1.15, color: color || C.ink }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: C.inkSoft, marginTop: 2 }}>{sub}</div>}
+      <div style={{ fontFamily: FONT, fontSize: 26, fontWeight: 600, lineHeight: 1.15, color: color || C.ink }}>{value}</div>
+      {sub && <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 2 }}>{sub}</div>}
     </>
   );
-  const style = { border: `1px solid ${C.rule}`, background: C.card, padding: "10px 12px", textAlign: "left", minWidth: 0 };
+  const style = { background: "none", border: "none", padding: 0, textAlign: "left", minWidth: 0 };
   return onClick ? (
     <button data-testid={testId} onClick={onClick} style={{ ...style, cursor: "pointer", fontFamily: "inherit", color: "inherit" }}>
       {body}
@@ -162,13 +162,13 @@ export function GoalBar({ value, target, expected, height = 14 }) {
   const max = Math.max(target, value) || 1;
   const done = value >= target;
   return (
-    <div style={{ position: "relative", background: C.paperDeep, height, border: `1px solid ${C.ruleFaint}` }}>
-      <div className="bar" style={{ width: `${Math.min(100, (value / max) * 100)}%`, height: "100%", background: done ? C.forest : C.fill[3] }} />
-      <div style={{ position: "absolute", top: -3, bottom: -3, left: `calc(${(target / max) * 100}% - 1px)`, borderLeft: `2px solid ${C.ink}` }} />
+    <div style={{ position: "relative", background: C.paperDeep, height, borderRadius: 7 }}>
+      <div className="bar" style={{ width: `${Math.min(100, (value / max) * 100)}%`, height: "100%", borderRadius: 7, background: done ? C.forest : C.fill[3] }} />
+      <div style={{ position: "absolute", top: -3, bottom: -3, left: `calc(${(target / max) * 100}% - 1px)`, borderLeft: `1px solid ${C.rule}` }} />
       {expected != null && expected < target && (
         <div
           title="Where linear pace says you should be by now"
-          style={{ position: "absolute", top: -3, bottom: -3, left: `${(expected / max) * 100}%`, borderLeft: `1.5px dashed ${C.red}` }}
+          style={{ position: "absolute", top: -3, bottom: -3, left: `${(expected / max) * 100}%`, borderLeft: `1px dashed ${C.inkSoft}` }}
         />
       )}
     </div>
@@ -182,7 +182,7 @@ export function HBars({ rows, max }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
       {rows.map((r) => (
         <div key={r.key} title={r.title}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: r.bold ? 600 : 400 }}>{r.name}</span>
             <span style={{ color: C.inkSoft, whiteSpace: "nowrap" }}>{r.right}</span>
           </div>

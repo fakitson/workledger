@@ -1,15 +1,16 @@
 import React, { useMemo, useState } from "react";
 import { C, btn, ghostBtn, input, label, note } from "../theme";
-import { fmtMin } from "../lib/dates";
+import { dur } from "../lib/dates";
 import { newSubject, subjectTotals } from "../lib/subjects";
 
 /* Add, rename, archive subjects, and switch them between study and other focus. */
-const arrow = { background: "none", border: "none", padding: "0 4px", fontSize: 9, lineHeight: 1.2, color: C.inkSoft, cursor: "pointer" };
+const arrow = { background: "none", border: "none", padding: "0 4px", fontSize: 11, lineHeight: 1.2, color: C.inkSoft, cursor: "pointer" };
 
-export default function SubjectSettings({ subjects, entries, onChange }) {
+export default function SubjectSettings({ subjects, entries, shown = entries, onChange }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("study");
   const totals = useMemo(() => subjectTotals(entries, subjects).by, [entries, subjects]);
+  const visible = useMemo(() => subjectTotals(shown, subjects).by, [shown, subjects]);
 
   const patch = (id, p) => onChange(subjects.map((s) => (s.id === id ? { ...s, ...p } : s)));
   // swap with the neighbouring subject of the same kind (order = picker order and 1–9 keys)
@@ -43,7 +44,7 @@ export default function SubjectSettings({ subjects, entries, onChange }) {
             ▼
           </button>
         </span>
-        <label title="Change colour" style={{ position: "relative", width: 22, height: 22, background: s.color, flexShrink: 0, cursor: "pointer", border: `1.5px solid ${C.ink}` }}>
+        <label title="Change colour" style={{ position: "relative", width: 22, height: 22, background: s.color, flexShrink: 0, cursor: "pointer", border: `1px solid ${C.rule}` }}>
           <input
             type="color"
             data-testid={`subject-color-${s.id}`}
@@ -59,9 +60,9 @@ export default function SubjectSettings({ subjects, entries, onChange }) {
           value={s.name}
           onChange={(e) => patch(s.id, { name: e.target.value })}
         />
-        <span style={{ fontSize: 11, color: C.inkSoft, minWidth: 64 }}>{fmtMin(used)}</span>
+        <span style={{ fontSize: 13, color: C.inkSoft, minWidth: 64 }}>{dur(visible[s.id]?.min || 0)}</span>
         <button style={{ ...ghostBtn(C.ink), padding: "4px 8px" }} onClick={() => patch(s.id, { kind: s.kind === "study" ? "focus" : "study" })}>
-          {s.kind === "study" ? "→ other focus" : "→ study"}
+          {s.kind === "study" ? "Move to other work" : "Move to study"}
         </button>
         <button style={{ ...ghostBtn(s.active ? C.inkSoft : C.stamp), padding: "4px 8px" }} onClick={() => patch(s.id, { active: !s.active })}>
           {s.active ? "Archive" : "Bring back"}
@@ -81,11 +82,11 @@ export default function SubjectSettings({ subjects, entries, onChange }) {
     <div>
       <div style={{ ...label, color: C.ink }}>Subjects</div>
       <div style={{ ...note, marginTop: 4 }}>
-        Study subjects count toward study time; everything counts toward total focus. Archived ones keep their history but leave the quick picker.
+        Only study subjects count toward your goal and totals. Other work is timed but kept apart. Archived ones keep their history but leave the quick picker.
       </div>
       <div style={{ ...label, marginTop: 12 }}>Study</div>
       {study.map(row)}
-      <div style={{ ...label, marginTop: 12 }}>Other focus</div>
+      <div style={{ ...label, marginTop: 12 }}>Other work</div>
       {other.map(row)}
       <div style={{ display: "flex", gap: 10, alignItems: "flex-end", flexWrap: "wrap", marginTop: 12 }}>
         <div style={{ flex: "1 1 180px" }}>
@@ -94,7 +95,7 @@ export default function SubjectSettings({ subjects, entries, onChange }) {
         </div>
         <select aria-label="New subject kind" style={{ ...input, width: 130 }} value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="study">Study</option>
-          <option value="focus">Other focus</option>
+          <option value="focus">Other work</option>
         </select>
         <button style={{ ...btn(C.ink, C.paper), padding: "8px 14px" }} disabled={!name.trim()} onClick={add}>
           Add

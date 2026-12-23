@@ -15,7 +15,7 @@ const addDays = (d, n) => {
 // Monday that starts the week containing `d`, minus `weeksBack` weeks.
 const mondayOf = (d, weeksBack = 0) => addDays(d, -((d.getDay() + 6) % 7) - 7 * weeksBack);
 
-const entry = (over) => ({
+const entry = (over = {}) => ({
   id: crypto.randomUUID(),
   date: dayKey(new Date()),
   minutes: 60,
@@ -26,6 +26,7 @@ const entry = (over) => ({
   mode: "normal",
   pauseCount: 0,
   started: "09:00",
+  ...(over.project ? {} : { subject: "statistics" }),
   ...over,
 });
 
@@ -56,26 +57,26 @@ test("start, pause, resume, stop a block; accidental-start guard; file with evid
   // pause freezes the clock
   await page.waitForTimeout(1500);
   await page.getByRole("button", { name: "Pause" }).click();
-  await expect(page.getByText("PAUSED", { exact: true })).toBeVisible();
+  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
 
   // resume
   await page.getByRole("button", { name: "Resume" }).click();
-  await expect(page.getByText("PAUSED", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Paused", { exact: true })).toHaveCount(0);
 
   // stop after <5 min -> accidental-start guard
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.getByText("UNDER 5 MINUTES — ACCIDENTAL START?")).toBeVisible();
-  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await expect(page.getByText("Under 5 minutes. Accidental start?")).toBeVisible();
+  await page.getByRole("button", { name: "It's real, keep it" }).click();
 
   // file it with evidence
   await expect(page.getByTestId("draft-headline")).toContainText("of Statistics");
-  await page.getByRole("button", { name: "+ add a note or change details" }).click();
+  await page.getByRole("button", { name: "Add a note or change details" }).click();
   await page.getByPlaceholder("anything worth remembering, a word is fine").fill("Tested the timer");
   await page.getByPlaceholder("a link, or 'Notebook'").fill("https://example.com/pr/1");
   await page.getByRole("button", { name: "Save block" }).click();
 
   await expect(page.getByText("Tested the timer")).toBeVisible();
-  await expect(page.getByText("PROOF ↗").first()).toBeVisible();
+  await expect(page.getByText("Proof ↗").first()).toBeVisible();
 });
 
 test("paused timer survives closing the app (reload) in paused state with frozen clock", async ({ page }) => {
@@ -86,16 +87,16 @@ test("paused timer survives closing the app (reload) in paused state with frozen
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.waitForTimeout(2000);
   await page.getByRole("button", { name: "Pause" }).click();
-  await expect(page.getByText("PAUSED", { exact: true })).toBeVisible();
+  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
   const frozen = await page.getByText(/^\d{2}:\d{2}:\d{2}$/).textContent();
 
   await page.reload();
 
-  await expect(page.getByText("PAUSED", { exact: true })).toBeVisible();
+  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
   await expect(page.getByText(/^\d{2}:\d{2}:\d{2}$/)).toHaveText(frozen);
   // still resumable after reload
   await page.getByRole("button", { name: "Resume" }).click();
-  await expect(page.getByText("PAUSED", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Paused", { exact: true })).toHaveCount(0);
 });
 
 test("running (unpaused) timer survives reload and keeps counting", async ({ page }) => {
@@ -188,7 +189,7 @@ test("bank statement groups Mon-Sun and export markdown has correct structure", 
   await page.goto("/#/ledger");
 
   // Monday-start and Sunday-end land in the SAME week row; next Monday starts a new one.
-  const weekRows = page.getByRole("button", { name: /WEEK OF/ });
+  const weekRows = page.getByRole("button", { name: /Week of/ });
   await expect(weekRows).toHaveCount(2);
 
   // Verified week total for week A: 60 + 45 = 1h 45m (unverified 25m excluded)
@@ -196,7 +197,7 @@ test("bank statement groups Mon-Sun and export markdown has correct structure", 
   await expect(page.getByText("1h 45m").first()).toBeVisible();
   await expect(page.getByText("monday work")).toBeVisible();
   await expect(page.getByText("sunday work")).toBeVisible();
-  await expect(page.getByText(/unverified today: 0h 25m/)).toBeVisible();
+  await expect(page.getByText(/unverified today: 25m/)).toBeVisible();
 
   // Export and verify markdown structure
   const downloadPromise = page.waitForEvent("download");
@@ -253,16 +254,16 @@ test("grid cells carry hover tooltips (title) and aria labels", async ({ page })
   expect(count).toBe(26 * 7);
 });
 
-test("sprint given up early pays 0.5x", async ({ page }) => {
+test("sprint given up early is filed as given up", async ({ page }) => {
   await fresh(page);
   await page.goto("/");
   await page.getByTestId("pick-statistics").click();
   await page.getByLabel("Topic").fill("Focus test");
-  await page.getByRole("button", { name: "Sprint 50′" }).click();
+  await page.getByRole("button", { name: "Sprint 50 min" }).click();
   await expect(page.getByText("Sprint · 50 min", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Give up sprint" }).click();
-  await page.getByRole("button", { name: "It's real — keep it" }).click();
-  await expect(page.getByText("SPRINT GIVEN UP · 0.5×")).toBeVisible();
+  await page.getByRole("button", { name: "It's real, keep it" }).click();
+  await expect(page.getByText("Sprint given up")).toBeVisible();
 });
 
 /* ---------- pages, insights and the bug fixes ---------- */
@@ -275,29 +276,33 @@ const baseState = (entries, settings = {}) => ({
   world: [],
 });
 
-test("header shows today / week / month / all-time totals and links into insights", async ({ page }) => {
+test("Today shows today, month and year study totals and links into insights", async ({ page }) => {
   const now = new Date();
-  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 15, 12);
   await seed(
     page,
     baseState([
       entry({ minutes: 90, mode: "focus", mult: 1.5 }),
       entry({ minutes: 30 }),
-      entry({ date: dayKey(lastMonth), minutes: 600 }),
+      entry({ subject: "kickoff", minutes: 45 }),
+      entry({ date: `${now.getFullYear() - 1}-06-15`, minutes: 600 }),
     ])
   );
   await page.goto("/");
-  const frames = page.getByTestId("frames");
-  const [today, , month, all] = [0, 1, 2, 3].map((i) => frames.getByRole("button").nth(i));
-  await expect(today).toContainText("Today");
-  await expect(today).toContainText("2h 00m");
-  await expect(today).toContainText("2h 00m focus in total");
-  await expect(month).toContainText("2h 00m");
-  await expect(all).toContainText("12h 00m");
+  const totals = page.getByTestId("frames").getByRole("button");
+  await expect(totals.nth(0)).toContainText("Today");
+  await expect(totals.nth(0)).toContainText("2h");
+  await expect(totals.nth(1)).toContainText(now.toLocaleDateString(undefined, { month: "long" }));
+  await expect(totals.nth(1)).toContainText("2h");
+  // the year starts from zero on 1 January
+  await expect(totals.nth(2)).toContainText(String(now.getFullYear()));
+  await expect(totals.nth(2)).toContainText(/2h(?! \d)/);
+  // other work is named but never counted
+  await expect(page.getByTestId("other-work")).toContainText("Kickoff Ventures 45m");
+  await expect(page.getByTestId("week-done")).toHaveText("2h");
 
-  await month.click();
+  await totals.nth(1).click();
   await expect(page).toHaveURL(/#\/insights\/month\//);
-  await expect(page.getByTestId("stat-worked")).toContainText("2h 00m");
+  await expect(page.getByTestId("stat-worked")).toContainText("2h");
   await expect(page.getByTestId("stat-focus")).toContainText("1h 30m");
   await expect(page.getByTestId("stat-focus")).toContainText("75% of your time");
 });
@@ -305,7 +310,7 @@ test("header shows today / week / month / all-time totals and links into insight
 test("insights: switch periods and step back to the previous month", async ({ page }) => {
   const now = new Date();
   const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 3, 12);
-  await seed(page, baseState([entry({ minutes: 45 }), entry({ date: dayKey(prevMonth), minutes: 200, project: "Older" })]));
+  await seed(page, baseState([entry({ minutes: 45 }), entry({ date: dayKey(prevMonth), minutes: 200, project: "Older", subject: "statistics" })]));
   await page.goto("/#/insights");
 
   await page.getByRole("tab", { name: "Month" }).click();
@@ -323,8 +328,8 @@ test("insights: switch periods and step back to the previous month", async ({ pa
   await page.getByRole("button", { name: "This month", exact: true }).click();
   await expect(page.getByTestId("period-label")).toHaveText(monthName);
 
-  await page.getByRole("tab", { name: "All time" }).click();
-  await expect(page.getByTestId("stat-worked")).toContainText("4h 05m");
+  await page.getByRole("tab", { name: "Year" }).click();
+  await expect(page.getByTestId("period-label")).toHaveText(String(now.getFullYear()));
 });
 
 test("insights: the honest read calls out missing focus and unverified time", async ({ page }) => {
@@ -332,7 +337,7 @@ test("insights: the honest read calls out missing focus and unverified time", as
   await page.goto(`/#/insights/day/${dayKey(new Date())}`);
   const read = page.getByTestId("honest-read");
   await expect(read).toContainText("No sprints");
-  await expect(read).toContainText("1h 00m (50%) has no proof noted");
+  await expect(read).toContainText("1h (50%) has no proof noted");
   // the day view lists that day's blocks
   await expect(page.getByText("seeded work")).toHaveCount(2);
 });
@@ -348,14 +353,13 @@ test("clicking a day in the record grid opens it right under the grid", async ({
   await expect(page).toHaveURL(new RegExp(`#/ledger/${dayKey(y)}$`));
 });
 
-test("record tiles on Today open the matching day in insights", async ({ page }) => {
+test("personal bests in insights open the matching day", async ({ page }) => {
   const d = addDays(new Date(), -3);
   await seed(page, baseState([entry({ date: dayKey(d), minutes: 300 })]));
-  await page.goto("/");
-  await page.getByTestId("race-toggle").click();
-  await page.getByRole("button", { name: /Day record/ }).click();
+  await page.goto("/#/insights");
+  await page.getByRole("button", { name: /Best day/ }).click();
   await expect(page).toHaveURL(new RegExp(`#/insights/day/${dayKey(d)}$`));
-  await expect(page.getByTestId("stat-worked")).toContainText("5h 00m");
+  await expect(page.getByTestId("stat-worked")).toContainText("5h");
 });
 
 test("saving an entry with a cleared date is refused instead of corrupting it", async ({ page }) => {
@@ -394,20 +398,59 @@ test("a running clock shows in the nav on other pages", async ({ page }) => {
   await page.getByTestId("pick-statistics").click();
   await page.getByLabel("Topic").fill("Background run");
   await page.getByRole("button", { name: "Start", exact: true }).click();
-  await page.getByRole("link", { name: "INSIGHTS" }).click();
+  await page.getByRole("link", { name: "Insights" }).click();
   await expect(page.getByTestId("running-pill")).toContainText("Statistics");
   await page.getByTestId("running-pill").click();
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
 });
 
-test("goals are editable and drive the daily goal bar", async ({ page }) => {
-  await seed(page, baseState([entry({ minutes: 150 })], { dailyGoal: 2 }));
+test("changing the weekly goal changes what is left", async ({ page }) => {
+  await seed(page, baseState([entry({ minutes: 150 })]));
   await page.goto("/");
-  await expect(page.getByText(/goal hit — 0h 30m over/)).toBeVisible();
-  await page.getByRole("button", { name: "settings" }).click();
-  const goalInput = page.locator("input[step='0.5']");
-  await goalInput.fill("5");
-  await expect(page.getByText(/2h 30m to go/)).toBeVisible();
+  await expect(page.getByTestId("week-target")).toHaveText("of 20h");
+  await expect(page.getByTestId("week-left")).toHaveText("17h 30m to go");
+  await page.getByTestId("pace-edit").click();
+  await page.getByTestId("pace-weekly").fill("2");
+  await expect(page.getByTestId("week-status")).toHaveText("Goal reached");
+  await page.getByTestId("pace-weekly").fill("5");
+  await expect(page.getByTestId("week-left")).toHaveText("2h 30m to go");
+});
+
+test("a start date hides earlier blocks everywhere but keeps them", async ({ page }) => {
+  const old = addDays(new Date(), -40);
+  await seed(page, baseState([entry({ minutes: 45 }), entry({ date: dayKey(old), minutes: 600, output: "old block" })], { plan: { startDate: dayKey(new Date()) } }));
+  await page.goto("/");
+  for (const i of [0, 1, 2]) await expect(page.getByTestId("frames").getByRole("button").nth(i)).toContainText("45m");
+  // a goal set on the start day is spread over the days left, so the week still asks for all of it
+  await expect(page.getByTestId("week-target")).toHaveText("of 20h");
+  await page.goto("/#/ledger");
+  await expect(page.getByRole("button", { name: /Week of/ })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /Download backup \(2 blocks\)/ })).toBeVisible();
+  await page.goto("/#/insights/year");
+  await expect(page.getByTestId("stat-worked")).toContainText("45m");
+  await expect(page.getByRole("button", { name: "Previous period" })).toBeDisabled();
+
+  // saving something keeps the hidden block; clearing the date brings it back
+  await page.goto("/");
+  await page.getByTestId("pace-edit").click();
+  await expect(page.getByTestId("start-hidden")).toContainText("1 earlier block is hidden");
+  await page.getByTestId("start-clear").click();
+  const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
+  expect(saved.entries).toHaveLength(2);
+  expect(saved.settings.plan.startDate).toBeUndefined();
+  await page.goto("/#/ledger");
+  await expect(page.getByRole("button", { name: /Week of/ })).toHaveCount(2);
+});
+
+test("on 1 January the year total starts again from zero", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 10));
+  await seed(page, baseState([entry({ date: "2026-12-30", minutes: 120 })], { plan: { startDate: "2026-12-23" } }));
+  await page.goto("/");
+  const totals = page.getByTestId("frames").getByRole("button");
+  await expect(totals.nth(1)).toContainText("0m");
+  await expect(totals.nth(2)).toContainText("2027");
+  await expect(totals.nth(2)).toContainText("0m");
+  await expect(page.getByTestId("week-done")).toHaveText("2h"); // the week runs across New Year
 });
 
 /* ---------- backup & restore ---------- */
@@ -429,7 +472,7 @@ test("restore pasted data copied from another address's browser storage", async 
   await fresh(page);
   await page.goto("/");
   await expect(page.getByTestId("empty-hint")).toBeVisible();
-  await page.getByRole("button", { name: "Restore my history →" }).click();
+  await page.getByRole("button", { name: "Restore my history" }).click();
   await expect(page).toHaveURL(/#\/ledger\/backup$/);
 
   // copy(localStorage.getItem(...)) yields the raw JSON string
@@ -439,11 +482,11 @@ test("restore pasted data copied from another address's browser storage", async 
   await expect(page.getByText("Restored 2 blocks and 1 forest plot.")).toBeVisible();
 
   // settings come across into a fresh ledger; focus multiplier survives: 120min × 1.5 at €30/h = €90
-  await expect(page.getByText("Datallain · study & focus time", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByLabel("Your name")).toHaveValue("Datallain");
   await page.reload();
-  await page.goto("/#/insights/all");
-  await expect(page.getByTestId("stat-worked")).toContainText("2h 45m");
-  await expect(page.getByTestId("stat-focus")).toContainText("2h 00m");
+  await page.goto("/#/ledger");
+  await expect(page.getByRole("button", { name: /Download backup \(2 blocks\)/ })).toBeVisible();
 
   // restoring the same thing again adds nothing
   await page.goto("/#/ledger/backup");
@@ -511,7 +554,7 @@ test("restore rejects junk with a clear message", async ({ page }) => {
 test("backup reminder appears until you download a backup; version stamp is shown", async ({ page }) => {
   await seed(page, baseState([entry()]));
   await page.goto("/");
-  await expect(page.getByTestId("version")).toContainText(/version \w+ · built/);
+  await expect(page.getByTestId("version")).toContainText(/version \w+, built/);
   const reminder = page.getByTestId("backup-reminder");
   await expect(reminder).toContainText("No backup yet.");
   const dl = page.waitForEvent("download");
@@ -540,15 +583,12 @@ test("old entries get a subject from their topic, and the migration is saved", a
   const subjects = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries.map((e) => e.subject), KEY);
   expect(subjects).toEqual(["statistics", "statistics", "data-analytics", "org-behaviour", "kickoff", "embassy"]);
 
-  const totals = page.getByTestId("study-totals");
-  await expect(page.getByTestId("study-totals-study")).toHaveText("2h 15m");
-  await expect(page.getByTestId("study-totals-focus")).toHaveText("3h 10m");
-  await expect(totals.getByTestId("subject-total-statistics")).toContainText("1h 15m");
-  await expect(totals.getByTestId("subject-total-data-analytics")).toContainText("0h 40m");
-  await expect(totals.getByTestId("subject-total-org-behaviour")).toContainText("0h 20m");
-  await expect(totals.getByTestId("subject-total-kickoff")).toContainText("0h 30m");
-  await expect(page.getByTestId("lifetime")).toContainText("2h 15m");
-  await expect(page.getByTestId("lifetime")).toContainText("3h 10m");
+  const week = page.getByTestId("week-goal");
+  await expect(page.getByTestId("week-done")).toHaveText("2h 15m");
+  await expect(week.getByTestId("subject-total-statistics")).toContainText("1h 15m");
+  await expect(week.getByTestId("subject-total-data-analytics")).toContainText("40m");
+  await expect(week.getByTestId("subject-total-org-behaviour")).toContainText("20m");
+  await expect(page.getByTestId("other-work")).toContainText("Kickoff Ventures 30m, Italian Embassy 25m");
 });
 
 test("number keys pick a subject; the block files under it", async ({ page }) => {
@@ -560,7 +600,7 @@ test("number keys pick a subject; the block files under it", async ({ page }) =>
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page.getByTestId("running-subject")).toContainText("Data Analytics");
   await page.getByRole("button", { name: "Stop" }).click();
-  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.getByRole("button", { name: "It's real, keep it" }).click();
   // one tap on a face saves the block
   await page.getByTestId("close-mood-4").click();
   await expect(page.locator("#draft")).toHaveCount(0);
@@ -577,13 +617,13 @@ test("an entry's subject can be changed from the list", async ({ page }) => {
   await page.getByText("move me").click();
   await page.getByTestId("entry").getByTestId("pick-org-behaviour").click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByTestId("study-totals").getByTestId("subject-total-org-behaviour")).toContainText("1h 00m");
+  await expect(page.getByTestId("week-goal").getByTestId("subject-total-org-behaviour")).toContainText("1h");
 });
 
 test("add a new subject in settings and it appears in the picker", async ({ page }) => {
   await fresh(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "settings" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByPlaceholder("e.g. Finance 101").fill("Corporate Finance");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByTestId("pick-corporate-finance")).toBeVisible();
@@ -614,11 +654,11 @@ test("a brand-new ledger asks for your courses, then the picker shows them", asy
 test("add and archive focus categories right in the picker", async ({ page }) => {
   await fresh(page);
   await page.goto("/");
+  await page.getByTestId("edit-subjects").click();
   await page.getByTestId("add-subject-focus").click();
   await page.getByTestId("new-subject-focus").fill("Visa paperwork");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("pick-visa-paperwork")).toHaveAttribute("aria-checked", "true");
-  await page.getByTestId("edit-subjects").click();
   await page.getByTestId("pick-embassy").click();
   await page.getByTestId("edit-subjects").click();
   await expect(page.getByTestId("pick-embassy")).toHaveCount(0);
@@ -652,7 +692,7 @@ test("plan: weekly targets and a deadline show on Today", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("plan-note")).toContainText("Two sprints on past papers.");
   await expect(page.getByTestId("deadline-row")).toContainText("Stats midterm");
-  await expect(page.getByTestId("target-statistics")).toContainText("1h 00m");
+  await expect(page.getByTestId("target-statistics")).toContainText("1h");
   await page.getByTestId("targets-toggle").click();
   await page.getByTestId("target-plus-data-analytics").click();
   await page.getByTestId("target-plus-data-analytics").click();
@@ -666,25 +706,15 @@ test("one-tap save shows a toast that can undo it", async ({ page }) => {
   await page.getByTestId("pick-statistics").click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Stop" }).click();
-  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.getByRole("button", { name: "It's real, keep it" }).click();
   await page.getByTestId("close-mood-5").click();
-  await expect(page.getByTestId("toast")).toContainText("Saved 0h 01m of Statistics");
+  await expect(page.getByTestId("toast")).toContainText("Saved 1m of Statistics");
   let n = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries.length, KEY);
   expect(n).toBe(1);
-  await page.getByTestId("toast").getByRole("button", { name: "UNDO" }).click();
+  await page.getByTestId("toast").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("draft-headline")).toContainText("of Statistics");
   n = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).entries.length, KEY);
   expect(n).toBe(0);
-});
-
-test("the shadow race folds away and remembers it", async ({ page }) => {
-  await seed(page, baseState([entry({ minutes: 60 })]));
-  await page.goto("/");
-  await expect(page.getByRole("button", { name: /Day record/ })).toHaveCount(0);
-  await page.getByTestId("race-toggle").click();
-  await expect(page.getByRole("button", { name: /Day record/ })).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole("button", { name: /Day record/ })).toBeVisible();
 });
 
 test("the app is installable: manifest and icons are served", async ({ page, request }) => {
@@ -700,9 +730,9 @@ test("the app is installable: manifest and icons are served", async ({ page, req
 test("tapping a subject total opens its page", async ({ page }) => {
   await seed(page, baseState([entry({ project: "Week 1 STATISTICS", minutes: 90 }), entry({ project: "Week 2 stats", minutes: 30, date: dayKey(addDays(new Date(), -8)) })]));
   await page.goto("/");
-  await page.getByTestId("study-totals").getByTestId("subject-total-statistics").click();
+  await page.getByTestId("week-goal").getByTestId("subject-total-statistics").click();
   await expect(page).toHaveURL(/#\/subject\/statistics$/);
-  await expect(page.getByTestId("subject-all")).toHaveText("2h 00m");
+  await expect(page.getByTestId("subject-all")).toHaveText("2h");
   await expect(page.getByTestId("subject-page")).toContainText("★ 1h");
   await expect(page.getByTestId("subject-page")).toContainText("Week 2 stats");
 });
@@ -713,7 +743,7 @@ test("crossing an hour stamp says so", async ({ page }) => {
   await page.getByTestId("pick-statistics").click();
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("button", { name: "Stop" }).click();
-  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.getByRole("button", { name: "It's real, keep it" }).click();
   await page.getByTestId("close-mood-3").click();
   await expect(page.getByTestId("toast")).toContainText("★ 1h of Statistics reached!");
 });
@@ -740,6 +770,7 @@ test("night mode toggle switches the palette and sticks after reload", async ({ 
   await page.goto("/");
   const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const day = await bg();
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByTestId("theme-toggle").click(); // auto -> night
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(await bg()).not.toBe(day);
@@ -756,10 +787,10 @@ test("keyboard: pick, start, pause, end, rate", async ({ page }) => {
   await page.keyboard.press("s");
   await expect(page.getByTestId("running-pill")).toBeVisible();
   await page.keyboard.press(" ");
-  await expect(page.getByText("❚❚ paused", { exact: false })).toBeVisible();
+  await expect(page.getByText("Paused", { exact: true })).toBeVisible();
   await page.keyboard.press("e");
   await expect(page.getByText("This block is", { exact: false })).toBeVisible(); // under-5-min guard
-  await page.getByRole("button", { name: "It's real — keep it" }).click();
+  await page.getByRole("button", { name: "It's real, keep it" }).click();
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("4");
   await expect(page.getByTestId("toast")).toBeVisible();
@@ -770,7 +801,7 @@ test("a run of focus days shows a streak", async ({ page }) => {
   const d = (n) => dayKey(new Date(Date.now() - n * 86400000));
   await seed(page, baseState([entry({ date: d(0) }), entry({ date: d(1) }), entry({ date: d(2) })]));
   await page.goto("/");
-  await expect(page.getByTestId("streak-chip")).toContainText("3 days");
+  await expect(page.getByTestId("streak-chip")).toContainText("3 days in a row");
 });
 
 test("an expired sign-in link explains itself instead of failing silently", async ({ page }) => {
@@ -789,7 +820,8 @@ test("onboarding keeps a course you typed but didn't add, and your name", async 
   await expect(page.getByTestId("onboard-done")).toContainText("1 course");
   await page.getByTestId("onboard-done").click();
   await expect(page.getByRole("radio", { name: /Biology/ })).toBeVisible();
-  await expect(page.getByText("Sam · study", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByLabel("Your name")).toHaveValue("Sam");
 });
 
 test("big clock opens full screen and can stop the block", async ({ page }) => {
@@ -855,7 +887,7 @@ test("subjects can be reordered and recoloured in settings", async ({ page }) =>
   await page.goto("/");
   const firstPick = () => page.locator('[role="radiogroup"] [role="radio"]').first();
   await expect(firstPick()).toHaveAttribute("data-testid", "pick-statistics");
-  await page.getByRole("button", { name: "settings" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Move Data Analytics up" }).click();
   await expect(firstPick()).toHaveAttribute("data-testid", "pick-data-analytics");
   await page.getByTestId("subject-color-statistics").fill("#ff0000");
@@ -893,7 +925,7 @@ test("a running block can switch subject and topic without losing time", async (
   await expect(page.getByTestId("entry").first()).toContainText("Data Analytics");
 });
 
-test("headline shows this week's study (Monday start); older weeks stay in all time", async ({ page }) => {
+test("headline shows this week's study (Monday start); older weeks and other work stay out", async ({ page }) => {
   const now = new Date();
   const monday = addDays(now, -((now.getDay() + 6) % 7));
   await seed(page, {
@@ -908,12 +940,9 @@ test("headline shows this week's study (Monday start); older weeks stay in all t
     world: [],
   });
   await page.goto("/");
-  const head = page.getByTestId("lifetime");
-  await expect(head).toContainText("Study this week");
-  await expect(head).toContainText("0h 50m");
-  await expect(head).toContainText("1h 10m");
-  await expect(head).not.toContainText("10h");
-  await expect(page.getByTestId("frames").getByRole("button").nth(3)).toContainText("11h 10m");
+  await expect(page.getByTestId("week-goal")).toContainText("Study this week");
+  await expect(page.getByTestId("week-done")).toHaveText("50m");
+  await expect(page.getByTestId("other-work")).toContainText("Kickoff Ventures 20m");
 });
 
 test("a weekly review saved under the old Sunday key still shows for its Monday week", async ({ page }) => {
@@ -955,25 +984,25 @@ test("study pace: weekly study target, left, needed per day, normal-week average
     running: null, lastProject: "", world: [],
   });
   await page.goto("/");
-  const pace = page.getByTestId("study-pace");
-  await expect(pace).toContainText("20H WEEK");
-  await expect(page.getByTestId("pace-done")).toContainText("2h");
-  await expect(page.getByTestId("pace-left")).toContainText("18h");
+  await expect(page.getByTestId("week-done")).toHaveText("2h");
+  await expect(page.getByTestId("week-target")).toHaveText("of 20h");
+  await expect(page.getByTestId("week-left")).toHaveText("18h to go");
+  await page.goto("/#/insights");
   await expect(page.getByTestId("avg-week")).toContainText("12h");
-  await expect(page.getByTestId("avg-weekday")).toContainText("2h/day");
-  await expect(page.getByTestId("avg-weekend")).toContainText("1h/day");
-  await expect(page.getByTestId("avg-hits")).toContainText("0/1");
-  await expect(page.getByTestId("header-study-target")).toContainText("of 20h");
+  await expect(page.getByTestId("avg-weekday")).toContainText("2h a day");
+  await expect(page.getByTestId("avg-weekend")).toContainText("1h a day");
+  await expect(page.getByTestId("avg-hits")).toContainText("0 of 1");
 
   // change target and add a holiday covering this whole week -> no target
+  await page.goto("/");
   await page.getByTestId("pace-edit").click();
   await page.getByTestId("pace-weekly").fill("25");
-  await expect(pace).toContainText("25H WEEK");
+  await expect(page.getByTestId("week-target")).toHaveText("of 25h");
   await page.getByTestId("pace-break-add").click();
   await page.getByLabel("Holiday name").fill("Carnival");
   await page.getByLabel("Holiday from").fill(dayKey(mon));
   await page.getByLabel("Holiday to").fill(dayKey(addDays(mon, 6)));
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByTestId("pace-break-row")).toHaveCount(2);
-  await expect(page.getByTestId("pace-status")).toContainText("BREAK WEEK");
+  await expect(page.getByTestId("week-status")).toHaveText("No goal this week");
 });

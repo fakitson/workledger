@@ -1,14 +1,13 @@
 import React, { useState } from "react";
-import { C, DISP, label, note } from "../theme";
-import { fmtMin } from "../lib/dates";
+import { C, FONT, input, label, linkBtn, note } from "../theme";
+import { dur } from "../lib/dates";
 import { newSubject } from "../lib/subjects";
-import { input, linkBtn } from "../theme";
 
 /* Colored square + name. */
 export function SubjectTag({ subject, small = false }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontFamily: DISP, fontSize: small ? 11 : 12, letterSpacing: "0.1em", textTransform: "uppercase", color: subject.color }}>
-      <span style={{ width: small ? 8 : 10, height: small ? 8 : 10, background: subject.color, flexShrink: 0 }} />
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontFamily: FONT, fontSize: small ? 11 : 12, color: subject.color }}>
+      <span style={{ width: small ? 8 : 10, height: small ? 8 : 10, borderRadius: 5, background: subject.color, flexShrink: 0 }} />
       {subject.name}
     </span>
   );
@@ -18,8 +17,8 @@ export function SubjectTag({ subject, small = false }) {
 export const pickable = (subjects, value) => subjects.filter((s) => s.active || s.id === value);
 
 /*
-  One-tap subject picker. Study subjects are big tiles, other focus is a row of
-  smaller chips. `hotkeys` shows the 1–9 shortcut on each option.
+  One-tap subject picker: study subjects first, other work under them.
+  `hotkeys` names the 1–9 shortcut in each option's tooltip.
 */
 export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hotkeys = false, compact = false, onSubjectsChange = null }) {
   const [editing, setEditing] = useState(false);
@@ -30,9 +29,10 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
   const other = list.filter((s) => s.kind !== "study");
   const keyOf = (s) => (hotkeys ? list.indexOf(s) + 1 : null);
 
-  const option = (s, big) => {
+  const option = (s) => {
     const on = s.id === value;
     const k = keyOf(s);
+    const min = minutesBy?.[s.id];
     return (
       <button
         key={s.id}
@@ -40,39 +40,27 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
         role="radio"
         aria-checked={on}
         data-testid={`pick-${s.id}`}
+        title={k && k <= 9 ? `Press ${k}` : undefined}
         onClick={() => (editing ? archive(s) : onChange(s.id))}
         style={{
-          textAlign: "left",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 8,
           cursor: "pointer",
-          fontFamily: "inherit",
-          borderStyle: "solid",
-          borderColor: on ? s.color : C.rule,
-          borderWidth: on ? 2.5 : 1.5,
-          borderLeftWidth: big ? 8 : 5,
-          borderLeftColor: s.color,
+          fontFamily: FONT,
+          fontSize: 15,
+          fontWeight: on ? 600 : 400,
+          border: `1px solid ${on ? s.color : C.rule}`,
+          borderRadius: 20,
           background: on ? s.color : C.card,
-          color: on ? C.paper : C.ink,
-          padding: big && !compact ? "12px 20px 10px 12px" : `7px ${k ? 20 : 10}px 7px 10px`,
-          minWidth: 0,
-          position: "relative",
+          color: on ? C.card : C.ink,
+          padding: compact ? "6px 12px" : "9px 16px",
         }}
       >
-        <div style={{ fontFamily: DISP, fontSize: big && !compact ? 17 : 13, fontWeight: 600, letterSpacing: "0.04em", lineHeight: 1.15 }}>{s.name}</div>
-        {minutesBy && (
-          <div style={{ fontSize: 11, marginTop: 3, color: on ? C.paper : C.inkSoft, opacity: on ? 0.9 : 1 }}>
-            {minutesBy[s.id] ? `${fmtMin(minutesBy[s.id])} today` : "not yet today"}
-          </div>
-        )}
-        {editing && (
-          <span aria-hidden style={{ position: "absolute", top: 2, right: 6, fontSize: 14, fontWeight: 600, color: on ? C.paper : C.red }}>
-            ×
-          </span>
-        )}
-        {!editing && k && k <= 9 && (
-          <span aria-hidden style={{ position: "absolute", top: 4, right: 6, fontSize: 10, color: on ? C.paper : C.inkSoft, opacity: 0.8 }}>
-            {k}
-          </span>
-        )}
+        <span style={{ width: 9, height: 9, borderRadius: 5, background: on ? C.card : s.color, flexShrink: 0 }} />
+        {s.name}
+        {min ? <span style={{ fontWeight: 400, color: on ? C.card : C.inkSoft }}>{dur(min)}</span> : null}
+        {editing && <span aria-hidden style={{ color: on ? C.card : C.red }}>×</span>}
       </button>
     );
   };
@@ -97,13 +85,13 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
     setAdding(null);
   }
   const addChip = (kind) =>
-    onSubjectsChange && !editing ? (
+    onSubjectsChange && editing ? (
       adding === kind ? (
-        <span key="add" style={{ display: "inline-flex", gap: 6, alignItems: "center", border: `1.5px dashed ${C.ink}`, padding: "4px 8px", background: C.card, minWidth: 0 }}>
+        <span key="add" style={{ display: "inline-flex", gap: 8, alignItems: "center", border: `1px solid ${C.rule}`, borderRadius: 20, padding: "4px 12px", background: C.card, minWidth: 0 }}>
           <input
             autoFocus
             data-testid={`new-subject-${kind}`}
-            aria-label={kind === "study" ? "New study subject" : "New focus category"}
+            aria-label={kind === "study" ? "New study subject" : "New kind of work"}
             style={{ ...input, width: 150, padding: "3px 2px" }}
             value={name}
             placeholder={kind === "study" ? "course name" : "e.g. Visa paperwork"}
@@ -129,110 +117,86 @@ export function SubjectPicker({ subjects, value, onChange, minutesBy = null, hot
             setAdding(kind);
             setName("");
           }}
-          style={{ border: `1.5px dashed ${C.rule}`, background: "transparent", color: C.inkSoft, cursor: "pointer", fontFamily: DISP, fontSize: 12, letterSpacing: "0.1em", padding: "7px 12px" }}
+          style={{ border: `1px dashed ${C.shadow}`, borderRadius: 20, background: "transparent", color: C.inkSoft, cursor: "pointer", fontFamily: FONT, fontSize: 15, padding: "9px 16px" }}
         >
-          + {kind === "study" ? "COURSE" : "NEW"}
+          + {kind === "study" ? "Course" : "NEW"}
         </button>
       )
     ) : null;
 
+  const group = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" };
   return (
     <div role="radiogroup" aria-label="Subject">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
-        <div style={{ ...label, color: C.stamp }}>Study</div>
+      <div style={group}>
+        {study.map(option)}
+        {addChip("study")}
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "14px 0 8px" }}>
+        <span style={label}>Other work, not study</span>
         {onSubjectsChange && (
-          <button type="button" data-testid="edit-subjects" style={{ ...linkBtn, color: editing ? C.red : C.stamp }} onClick={() => setEditing((x) => !x)}>
-            {editing ? "done" : "edit list"}
+          <button type="button" data-testid="edit-subjects" style={linkBtn} onClick={() => setEditing((x) => !x)}>
+            {editing ? "Done" : "Edit list"}
           </button>
         )}
       </div>
-      {editing && <div style={{ fontSize: 11, color: C.red, marginBottom: 6 }}>Tap one to archive it. Its history stays; bring it back under settings.</div>}
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit,minmax(${compact ? 130 : 150}px,1fr))`, gap: 8 }}>{study.map((s) => option(s, true))}</div>
-      {onSubjectsChange && !editing && <div style={{ marginTop: 8 }}>{addChip("study")}</div>}
-      <div style={{ ...label, marginTop: 12, marginBottom: 6 }}>Other focus</div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "stretch" }}>
-        {other.map((s) => option(s, false))}
+      <div style={group}>
+        {other.map(option)}
         {addChip("focus")}
       </div>
+      {editing && <div style={{ ...note, marginTop: 10 }}>Tap one to archive it. Its history stays, and you can bring it back in settings.</div>}
     </div>
   );
 }
 
 /*
-  Study time per subject and total focus for one period, with bars.
-  `totals` comes from subjectTotals(); `extra` adds running minutes to a subject.
+  Study time per subject for one period, with bars. Other work is listed under
+  it and kept out of the total. `totals` comes from subjectTotals().
 */
-export function SubjectBreakdown({ totals, subjects, extra = null, emptyText = "Nothing logged yet.", testId, onPick = null }) {
-  const rows = (kind) => {
+export function SubjectBreakdown({ totals, subjects, emptyText = "Nothing logged yet.", testId, onPick = null }) {
+  const rows = (study) => {
     const list = subjects
-      .filter((s) => (kind === "study" ? s.kind === "study" : s.kind !== "study"))
-      .map((s) => ({ s, min: (totals.by[s.id]?.min || 0) + (extra && extra.subject === s.id ? extra.min : 0), blocks: totals.by[s.id]?.blocks || 0 }))
-      .filter((r) => r.min > 0 || (kind === "study" && r.s.active));
-    // subjects not in the list (deleted ids)
+      .filter((s) => (s.kind === "study") === study)
+      .map((s) => ({ s, min: totals.by[s.id]?.min || 0, blocks: totals.by[s.id]?.blocks || 0 }));
+    // subjects not in the list any more (deleted ids)
     Object.values(totals.by).forEach((r) => {
-      if (!subjects.some((s) => s.id === r.subject.id) && (kind === "study") === (r.subject.kind === "study")) list.push({ s: r.subject, min: r.min, blocks: r.blocks });
+      if (!subjects.some((s) => s.id === r.subject.id) && (r.subject.kind === "study") === study) list.push({ s: r.subject, min: r.min, blocks: r.blocks });
     });
-    return list.sort((a, b) => b.min - a.min || (b.s.active ? 1 : 0) - (a.s.active ? 1 : 0));
+    return list.filter((r) => r.min > 0).sort((a, b) => b.min - a.min);
   };
-  const extraMin = extra?.min || 0;
-  const extraStudy = extra && subjects.find((s) => s.id === extra.subject)?.kind === "study" ? extraMin : 0;
-  const study = totals.study + extraStudy;
-  const focus = totals.focus + extraMin;
-  const studyRows = rows("study");
-  const otherRows = rows("focus");
+  const studyRows = rows(true);
+  const otherRows = rows(false);
   const max = Math.max(1, ...studyRows.map((r) => r.min), ...otherRows.map((r) => r.min));
 
-  const bar = (r) => (
-    <div
-      key={r.s.id}
-      data-testid={`subject-total-${r.s.id}`}
-      role={onPick ? "button" : undefined}
-      tabIndex={onPick ? 0 : undefined}
-      title={onPick ? `Open ${r.s.name}` : undefined}
-      onClick={onPick ? () => onPick(r.s.id) : undefined}
-      onKeyDown={onPick ? (e) => e.key === "Enter" && onPick(r.s.id) : undefined}
-      style={{ padding: "5px 0", cursor: onPick ? "pointer" : "default" }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-          <span style={{ width: 10, height: 10, background: r.s.color, flexShrink: 0 }} />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: r.min ? C.ink : C.inkSoft }}>{r.s.name}</span>
+  const bar = (r) => {
+    const body = (
+      <>
+        <span style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 15 }}>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.s.name}</span>
+          <span style={{ whiteSpace: "nowrap", fontWeight: 600 }}>{dur(r.min)}</span>
         </span>
-        <span style={{ whiteSpace: "nowrap", fontWeight: 600, color: r.min ? C.ink : C.inkSoft }}>
-          {fmtMin(r.min)}
-          {r.blocks > 0 && <span style={{ fontWeight: 400, color: C.inkSoft, fontSize: 11 }}> · {r.blocks} block{r.blocks === 1 ? "" : "s"}</span>}
+        <span style={{ display: "block", height: 8, borderRadius: 4, background: C.paperDeep, marginTop: 5 }}>
+          <span className="bar" style={{ display: "block", width: `${(r.min / max) * 100}%`, height: "100%", borderRadius: 4, background: r.s.color }} />
         </span>
+      </>
+    );
+    const style = { display: "block", width: "100%", textAlign: "left", padding: "7px 0" };
+    return onPick ? (
+      <button key={r.s.id} data-testid={`subject-total-${r.s.id}`} className="plain" title={`Open ${r.s.name}`} onClick={() => onPick(r.s.id)} style={style}>
+        {body}
+      </button>
+    ) : (
+      <div key={r.s.id} data-testid={`subject-total-${r.s.id}`} style={style}>
+        {body}
       </div>
-      <div style={{ height: 7, background: C.paperDeep, marginTop: 3 }}>
-        <div className="bar" style={{ width: `${(r.min / max) * 100}%`, height: "100%", background: r.s.color }} />
-      </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div data-testid={testId}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 10, marginBottom: 12 }}>
-        <div>
-          <div style={label}>Study</div>
-          <div data-testid={testId && `${testId}-study`} style={{ fontFamily: DISP, fontSize: 28, fontWeight: 600, color: C.stamp, lineHeight: 1.1 }}>
-            {fmtMin(study)}
-          </div>
-          <div style={note}>{focus ? `${Math.round((study / focus) * 100)}% of your focus time` : "—"}</div>
-        </div>
-        <div>
-          <div style={label}>Total focus</div>
-          <div data-testid={testId && `${testId}-focus`} style={{ fontFamily: DISP, fontSize: 28, fontWeight: 600, lineHeight: 1.1 }}>
-            {fmtMin(focus)}
-          </div>
-          <div style={note}>study + other focus{focus - study > 0 ? ` (${fmtMin(focus - study)} other)` : ""}</div>
-        </div>
-      </div>
-      {focus === 0 && studyRows.every((r) => !r.min) ? <div style={{ ...note, marginBottom: 6 }}>{emptyText}</div> : null}
-      <div style={{ ...label, color: C.stamp }}>Study by subject</div>
-      {studyRows.map(bar)}
+      {studyRows.length ? studyRows.map(bar) : <div style={note}>{emptyText}</div>}
       {otherRows.length > 0 && (
         <>
-          <div style={{ ...label, marginTop: 10 }}>Other focus</div>
+          <div style={{ ...label, marginTop: 16 }}>Other work, not study</div>
           {otherRows.map(bar)}
         </>
       )}

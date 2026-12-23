@@ -40,14 +40,14 @@ export default function AccountPanel({ account, onChanged }) {
     }
   };
 
-  const box = { border: `1.5px solid ${C.ink}`, background: C.paper, padding: "12px 14px", marginTop: 8 };
+  const box = { border: `1px solid ${C.rule}`, background: C.paper, padding: "12px 14px", marginTop: 8 };
 
   return (
     <div id="account" data-testid="account-panel">
       <div style={{ ...label, color: C.ink }}>Account & devices</div>
       {!account.isAnonymous ? (
         <div style={box}>
-          <div style={{ fontSize: 13 }}>
+          <div style={{ fontSize: 14 }}>
             Signed in as <b>{account.email}</b>. Open Workledger on any phone or laptop and sign in with this email to see the same ledger.
           </div>
           <button
@@ -64,12 +64,12 @@ export default function AccountPanel({ account, onChanged }) {
       ) : (
         <div style={box}>
           {account.pendingEmail && !sent && (
-            <div style={{ fontSize: 12, color: C.gold, marginBottom: 8 }}>
+            <div style={{ fontSize: 13, color: C.gold, marginBottom: 8 }}>
               Waiting for you to confirm <b>{account.pendingEmail}</b>. Tap the link in that email (open it in this browser).
             </div>
           )}
           {sent ? (
-            <div data-testid="account-sent" style={{ fontSize: 13, lineHeight: 1.5 }}>
+            <div data-testid="account-sent" style={{ fontSize: 14, lineHeight: 1.5 }}>
               <b>Check {email.trim()}.</b>{" "}
               {sent === "save"
                 ? "Tap the link in the email to confirm. Your ledger stays exactly as it is, now tied to your email."
@@ -80,14 +80,14 @@ export default function AccountPanel({ account, onChanged }) {
             </div>
           ) : (
             <>
-              <div style={{ fontSize: 13, lineHeight: 1.5 }}>
+              <div style={{ fontSize: 14, lineHeight: 1.5 }}>
                 Right now this ledger only lives in <b>this browser</b>. Tie it to your email to open the same ledger on your phone and laptop.
               </div>
               <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                <button data-testid="account-save" style={{ ...btn(mode === "save" ? C.ink : "transparent", mode === "save" ? C.paper : C.ink), border: `1.5px solid ${C.ink}`, padding: "7px 12px" }} onClick={() => setMode("save")}>
+                <button data-testid="account-save" style={{ ...btn(mode === "save" ? C.ink : "transparent", mode === "save" ? C.paper : C.ink), border: `1px solid ${C.rule}`, padding: "7px 12px" }} onClick={() => setMode("save")}>
                   Save this ledger to my email
                 </button>
-                <button data-testid="account-signin" style={{ ...btn(mode === "signin" ? C.ink : "transparent", mode === "signin" ? C.paper : C.ink), border: `1.5px solid ${C.ink}`, padding: "7px 12px" }} onClick={() => setMode("signin")}>
+                <button data-testid="account-signin" style={{ ...btn(mode === "signin" ? C.ink : "transparent", mode === "signin" ? C.paper : C.ink), border: `1px solid ${C.rule}`, padding: "7px 12px" }} onClick={() => setMode("signin")}>
                   I already have one: sign in
                 </button>
               </div>
@@ -117,7 +117,7 @@ export default function AccountPanel({ account, onChanged }) {
               </div>
             </>
           )}
-          {err && <div style={{ fontSize: 12, color: C.red, marginTop: 8 }}>{err}</div>}
+          {err && <div style={{ fontSize: 13, color: C.red, marginTop: 8 }}>{err}</div>}
         </div>
       )}
     </div>

@@ -5,7 +5,7 @@ import {
   daysInMonth,
   fmtDay,
   fmtDayLong,
-  fmtMin,
+  dur,
   fmtMonth,
   fmtMonthShort,
   hhmm,
@@ -23,7 +23,7 @@ export const isVerified = (e) => e.verified === true || !!e.evidence?.trim();
 export const isFocus = (e) => e.mode === "focus" && (e.mult || 1) > 1;
 export const isAborted = (e) => e.mode === "focus" && (e.mult || 1) < 1;
 
-export const PERIOD_KINDS = ["day", "week", "month", "year", "all"];
+export const PERIOD_KINDS = ["day", "week", "month", "year"];
 const UNIT = { day: "day", week: "week", month: "month", year: "year", all: "stretch" };
 
 export const firstEntryKey = (entries) =>
@@ -31,7 +31,8 @@ export const firstEntryKey = (entries) =>
 
 /* ---------- periods ---------- */
 
-export function periodRange(kind, anchor, firstKey = null) {
+/** `from` (the start date) trims a period it falls in and stops browsing before it. */
+export function periodRange(kind, anchor, firstKey = null, from = null) {
   const today = todayKey();
   const a = parseKey(anchor);
   let start, end, label, prevAnchor = null, nextAnchor = null;
@@ -67,6 +68,10 @@ export function periodRange(kind, anchor, firstKey = null) {
     start = firstKey && firstKey < today ? firstKey : today;
     end = today;
     label = "All time";
+  }
+  if (from && start <= from) {
+    prevAnchor = null;
+    if (from <= end) start = from;
   }
   const days = daysBetween(start, end) + 1;
   const elapsedDays = today < start ? 0 : today > end ? days : daysBetween(start, today) + 1;
@@ -208,33 +213,14 @@ export function comparePrev(entries, range) {
   return { min: s.min, focusMin: s.focusMin, text, anchor: prev.anchor };
 }
 
-/* ---------- goals ---------- */
-
 // Fraction of a working day (06:00 → 22:00) that has passed.
 export const dayFraction = (now = new Date()) => Math.min(1, Math.max(0, (now.getHours() + now.getMinutes() / 60 - 6) / 16));
 
-export function goalFor(range, settings, now = new Date()) {
-  const daily = (Number(settings.dailyGoal) || 0) * 60;
-  const weekly = (Number(settings.weeklyGoal) || 0) * 60;
-  let target = 0;
-  if (range.kind === "day") target = daily;
-  else if (range.kind === "week") target = weekly;
-  else if (range.kind === "month" || range.kind === "year") target = (weekly * range.days) / 7;
-  if (!target) return null;
-  let expected;
-  if (range.isFuture) expected = 0;
-  else if (!range.containsToday) expected = target;
-  else if (range.kind === "day") expected = target * dayFraction(now);
-  else expected = (target * (range.elapsedDays - 1 + dayFraction(now))) / range.days;
-  return { target, expected };
-}
-
 /* ---------- chart series ---------- */
 
-export function chartSeries(range, sum, settings) {
+/** goalOn(start, end) = goal minutes for those days, or null. */
+export function chartSeries(range, sum, goalOn = () => null) {
   const today = todayKey();
-  const dGoal = (Number(settings.dailyGoal) || 0) * 60 || null;
-  const wGoal = (Number(settings.weeklyGoal) || 0) * 60;
   if (range.kind === "day") {
     return sum.hours.map((h, i) => ({
       key: `h${i}`,
@@ -263,7 +249,7 @@ export function chartSeries(range, sum, settings) {
         f: d.focusMin,
         o: d.min - d.focusMin,
         by: d.by || {},
-        target: dGoal,
+        target: goalOn(k, k),
         future: k > today,
         highlight: k === today,
         drill: { kind: "day", anchor: k },
@@ -314,7 +300,7 @@ export function chartSeries(range, sum, settings) {
       f: b.focusMin,
       o: b.min - b.focusMin,
       by: b.by,
-      target: wGoal ? wGoal * 52 : null,
+      target: goalOn(`${yy}-01-01`, `${yy}-12-31`),
       highlight: Number(yy) === new Date().getFullYear(),
       drill: { kind: "year", anchor: `${yy}-01-01` },
     }));
@@ -331,7 +317,7 @@ export function chartSeries(range, sum, settings) {
       f: b.focusMin,
       o: b.min - b.focusMin,
       by: b.by,
-      target: wGoal ? (wGoal * daysInMonth(yy, mm)) / 7 : null,
+      target: goalOn(first, `${key}-${daysInMonth(yy, mm)}`),
       future: key > thisMonth,
       highlight: key === thisMonth,
       drill: { kind: "month", anchor: first },
@@ -372,22 +358,22 @@ export function honestRead(range, sum, prev, goal) {
     out.push({
       tone: "bad",
       text: range.containsToday
-        ? `Nothing logged yet this ${unit}. The first block is the hardest — start the clock.`
+        ? `Nothing logged yet this ${unit}. The first block is the hardest. Start the clock.`
         : `Nothing logged this ${unit}.`,
     });
     return out;
   }
 
   if (goal && goal.target) {
-    if (sum.min >= goal.target) out.push({ tone: "good", text: `Goal hit: ${fmtMin(sum.min)} of ${fmtMin(goal.target)}.` });
+    if (sum.min >= goal.target) out.push({ tone: "good", text: `Goal hit: ${dur(sum.min)} of ${dur(goal.target)}.` });
     else if (range.containsToday) {
       const diff = sum.min - goal.expected;
       out.push(
         diff >= 0
-          ? { tone: "good", text: `On pace for your goal — ${fmtMin(diff)} ahead of where you need to be. ${fmtMin(goal.target - sum.min)} still to go.` }
-          : { tone: "bad", text: `Behind goal pace by ${fmtMin(-diff)}. You need ${fmtMin(goal.target - sum.min)} more to hit ${fmtMin(goal.target)}.` }
+          ? { tone: "good", text: `On pace for your goal: ${dur(diff)} ahead of where you need to be. ${dur(goal.target - sum.min)} still to go.` }
+          : { tone: "bad", text: `Behind goal pace by ${dur(-diff)}. You need ${dur(goal.target - sum.min)} more to hit ${dur(goal.target)}.` }
       );
-    } else out.push({ tone: "bad", text: `Missed the goal by ${fmtMin(goal.target - sum.min)} (${fmtMin(sum.min)} of ${fmtMin(goal.target)}).` });
+    } else out.push({ tone: "bad", text: `Missed the goal by ${dur(goal.target - sum.min)} (${dur(sum.min)} of ${dur(goal.target)}).` });
   }
 
   if (prev && (prev.min > 0 || sum.min > 0)) {
@@ -396,7 +382,7 @@ export function honestRead(range, sum, prev, goal) {
       const rel = prev.min ? ` (${diff > 0 ? "+" : "−"}${pct(Math.abs(diff) / prev.min)})` : "";
       out.push({
         tone: diff > 0 ? "good" : "bad",
-        text: `${diff > 0 ? "Up" : "Down"} ${fmtMin(Math.abs(diff))}${rel} ${prev.text}.`,
+        text: `${diff > 0 ? "Up" : "Down"} ${dur(Math.abs(diff))}${rel} ${prev.text}.`,
       });
     }
   }
@@ -408,7 +394,7 @@ export function honestRead(range, sum, prev, goal) {
       tone: ratio >= 0.7 ? "good" : ratio < 0.4 ? "bad" : "neutral",
       text: `Active on ${sum.activeDays} of ${range.elapsedDays} day${range.elapsedDays === 1 ? "" : "s"}${
         idle > 0 ? ` — ${idle} blank` : " — no blank days"
-      }. That's ${fmtMin(sum.min / Math.max(1, sum.activeDays))} per active day, ${fmtMin(
+      }. That's ${dur(sum.min / Math.max(1, sum.activeDays))} per active day, ${dur(
         sum.min / Math.max(1, range.elapsedDays)
       )} per calendar day.`,
     });
@@ -417,12 +403,12 @@ export function honestRead(range, sum, prev, goal) {
   if (sum.focusSessions === 0) {
     out.push({
       tone: "neutral",
-      text: `No sprints this ${unit}. When a subject needs locking in, try one Sprint 50′.`,
+      text: `No sprints this ${unit}. When a subject needs locking in, try a 50 min sprint.`,
     });
   } else {
     out.push({
       tone: sum.focusShare >= 0.5 ? "good" : sum.focusShare < 0.2 ? "bad" : "neutral",
-      text: `${pct(sum.focusShare)} of your time was in finished sprints: ${fmtMin(sum.focusMin)} across ${sum.focusSessions} sprint${
+      text: `${pct(sum.focusShare)} of your time was in finished sprints: ${dur(sum.focusMin)} across ${sum.focusSessions} sprint${
         sum.focusSessions === 1 ? "" : "s"
       }.`,
     });
@@ -431,17 +417,17 @@ export function honestRead(range, sum, prev, goal) {
     const total = sum.focusSessions + sum.abortedSessions;
     out.push({
       tone: "bad",
-      text: `You gave up ${sum.abortedSessions} of ${total} sprint${total === 1 ? "" : "s"} early (${fmtMin(sum.abortMin)}).`,
+      text: `You gave up ${sum.abortedSessions} of ${total} sprint${total === 1 ? "" : "s"} early (${dur(sum.abortMin)}).`,
     });
   }
 
   if (sum.sessions >= 3 && sum.avgSession < 25) {
     out.push({
       tone: "bad",
-      text: `Your average block is only ${fmtMin(sum.avgSession)} — fragmented. Deep work usually needs 50+ unbroken minutes.`,
+      text: `Your average block is only ${dur(sum.avgSession)} — fragmented. Deep work usually needs 50+ unbroken minutes.`,
     });
   } else if (sum.avgSession >= 50) {
-    out.push({ tone: "good", text: `Average block of ${fmtMin(sum.avgSession)} — long, unbroken stretches.` });
+    out.push({ tone: "good", text: `Average block of ${dur(sum.avgSession)} — long, unbroken stretches.` });
   }
   if (sum.sessions >= 2 && sum.pauses / sum.sessions >= 1) {
     out.push({ tone: "bad", text: `You paused ${(sum.pauses / sum.sessions).toFixed(1)}× per block on average.` });
@@ -451,12 +437,12 @@ export function honestRead(range, sum, prev, goal) {
     const share = sum.uMin / sum.min;
     out.push({
       tone: share >= 0.2 ? "bad" : "neutral",
-      text: `${fmtMin(sum.uMin)} (${pct(share)}) has no proof noted, so it isn't verified.`,
+      text: `${dur(sum.uMin)} (${pct(share)}) has no proof noted, so it isn't verified.`,
     });
   }
 
   if (range.kind !== "day" && sum.activeDays > 1 && sum.bestDay) {
-    out.push({ tone: "neutral", text: `Best day: ${fmtDay(sum.bestDay.key)} with ${fmtMin(sum.bestDay.min)}.` });
+    out.push({ tone: "neutral", text: `Best day: ${fmtDay(sum.bestDay.key)} with ${dur(sum.bestDay.min)}.` });
   }
 
   if (sum.knownStartMin >= 60 && range.kind !== "day") {
@@ -464,7 +450,7 @@ export function honestRead(range, sum, prev, goal) {
     if (pk.min > 0) {
       out.push({
         tone: "neutral",
-        text: `Your peak window is ${hhmm(pk.start * 60)}–${hhmm((pk.start + 3) * 60)}: ${pct(pk.min / sum.knownStartMin)} of your timed focus lands there.`,
+        text: `Your peak window is ${hhmm(pk.start * 60)}–${hhmm((pk.start + 3) * 60)}: ${pct(pk.min / sum.knownStartMin)} of your timed study lands there.`,
       });
     }
   }

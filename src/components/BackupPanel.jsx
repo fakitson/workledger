@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { C, btn, card, ghostBtn, h2, input, label, note } from "../theme";
-import { fmtMin } from "../lib/dates";
+import { dur } from "../lib/dates";
 import { parseBackup } from "../lib/backup";
 
 const CONSOLE_CMD = 'copy(localStorage.getItem("worklog:v1"))';
@@ -45,10 +45,10 @@ export default function BackupPanel({ entries, settings, onRestore, onDownload, 
   const dates = parsed?.entries.map((e) => e.date).sort() || [];
 
   return (
-    <div id="backup" data-testid="backup" style={{ padding: "22px 20px 8px", scrollMarginTop: 60 }}>
-      <div style={{ ...h2, marginBottom: 6 }}>BACKUP & RESTORE</div>
-      <div style={{ ...note, fontSize: 12, marginBottom: 12, lineHeight: 1.5 }}>
-        Your ledger lives in this browser, at this exact web address. Download a backup now and then — and use restore to bring history over from
+    <div id="backup" data-testid="backup" style={{ padding: "22px 0 8px", scrollMarginTop: 60 }}>
+      <div style={{ ...h2, marginBottom: 6 }}>Backup & restore</div>
+      <div style={{ ...note, fontSize: 13, marginBottom: 12, lineHeight: 1.5 }}>
+        Your full history is here, including blocks before your start date. Use restore to bring history over from
         another address or device. Restoring only adds blocks; it never deletes anything.
       </div>
 
@@ -82,10 +82,10 @@ export default function BackupPanel({ entries, settings, onRestore, onDownload, 
               setMsg(null);
             }
           }}
-          style={{ ...input, border: `1px solid ${C.rule}`, padding: 8, marginTop: 8, resize: "vertical", fontSize: 11 }}
+          style={{ ...input, border: `1px solid ${C.rule}`, padding: 8, marginTop: 8, resize: "vertical", fontSize: 13 }}
         />
         <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
-          <label style={{ ...ghostBtn(), padding: "7px 14px", display: "inline-block" }}>
+          <label style={{ ...ghostBtn(), borderRadius: 8, padding: "7px 14px", display: "inline-block" }}>
             Choose file…
             <input type="file" accept=".json,.md,.txt,application/json,text/markdown,text/plain" onChange={onFile} style={{ display: "none" }} />
           </label>
@@ -94,8 +94,8 @@ export default function BackupPanel({ entries, settings, onRestore, onDownload, 
 
         {parsed && (
           <div style={{ marginTop: 14, borderTop: `1px dashed ${C.rule}`, paddingTop: 12 }}>
-            <div style={{ fontSize: 13 }}>
-              Found <b>{parsed.entries.length} blocks</b> · {fmtMin(total)}
+            <div style={{ fontSize: 14 }}>
+              Found <b>{parsed.entries.length} blocks</b> · {dur(total)}
               {dates.length > 0 && ` · ${dates[0]} → ${dates[dates.length - 1]}`}
               {parsed.world?.length ? ` · ${parsed.world.length} forest plots` : ""}
             </div>
@@ -110,10 +110,10 @@ export default function BackupPanel({ entries, settings, onRestore, onDownload, 
             </button>
           </div>
         )}
-        {msg && <div style={{ fontSize: 12, marginTop: 12, color: msg.tone === "good" ? C.forest : C.red }}>{msg.text}</div>}
+        {msg && <div style={{ fontSize: 13, marginTop: 12, color: msg.tone === "good" ? C.forest : C.red }}>{msg.text}</div>}
       </div>
 
-      <details style={{ marginTop: 14, fontSize: 12, lineHeight: 1.6 }}>
+      <details style={{ marginTop: 14, fontSize: 13, lineHeight: 1.6 }}>
         <summary style={{ cursor: "pointer", color: C.stamp }}>How do I get my data out of an old address?</summary>
         <ol style={{ paddingLeft: 18, margin: "8px 0" }}>
           <li>On a computer, open the old address — the one that still has your blocks.</li>
@@ -122,7 +122,7 @@ export default function BackupPanel({ entries, settings, onRestore, onDownload, 
           </li>
           <li>
             Type this and press Enter: <code style={{ background: C.paperDeep, padding: "1px 4px" }}>{CONSOLE_CMD}</code>
-            <button style={{ ...ghostBtn(), padding: "2px 8px", marginLeft: 6, fontSize: 10 }} onClick={() => navigator.clipboard?.writeText(CONSOLE_CMD)}>
+            <button style={{ ...ghostBtn(), padding: "2px 8px", marginLeft: 6, fontSize: 12 }} onClick={() => navigator.clipboard?.writeText(CONSOLE_CMD)}>
               copy command
             </button>
           </li>

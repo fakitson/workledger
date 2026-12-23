@@ -24,7 +24,7 @@ export function applyTheme(t) {
     /* ignore */
   }
   const dark = t === "dark" || (t !== "light" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#141B18" : "#E6ECE2");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121715" : "#F6F8F7");
 }
 
 /** Before React renders: inject the colour variables and apply the saved choice, so there's no flash. */

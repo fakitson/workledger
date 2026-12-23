@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { C, DISP, MONO } from "../theme";
+import { C, FONT } from "../theme";
 
 /* A short confirmation pinned to the bottom of the screen, with an optional Undo. */
 export default function Toast({ toast, onClose, ms = 6000 }) {
@@ -21,12 +21,13 @@ export default function Toast({ toast, onClose, ms = 6000 }) {
         zIndex: 20,
         background: C.ink,
         color: C.paper,
-        fontFamily: MONO,
-        fontSize: 13,
+        fontFamily: FONT,
+        fontSize: 14,
         padding: "10px 12px 10px 16px",
         display: "flex",
         gap: 14,
         alignItems: "center",
+        borderRadius: 10,
         boxShadow: "0 6px 20px rgba(0,0,0,0.25)",
         maxWidth: "calc(100vw - 32px)",
       }}
@@ -38,9 +39,9 @@ export default function Toast({ toast, onClose, ms = 6000 }) {
             toast.undo();
             onClose();
           }}
-          style={{ fontFamily: DISP, letterSpacing: "0.14em", fontSize: 12, background: "none", border: `1px solid ${C.paper}`, color: C.paper, padding: "5px 10px", cursor: "pointer", flexShrink: 0 }}
+          style={{ fontFamily: FONT, fontSize: 13, background: "none", border: `1px solid ${C.paper}`, color: C.paper, padding: "5px 10px", cursor: "pointer", flexShrink: 0 }}
         >
-          UNDO
+          Undo
         </button>
       )}
     </div>

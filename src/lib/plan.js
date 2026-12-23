@@ -24,6 +24,7 @@
       hours,                                 // weekly study target during the break; 0 = excluded entirely
       source,                                // optional, e.g. "calendar"
     }],
+    startDate: "2026-12-23",                 // optional; blocks before this day are kept but never shown or counted
     updatedAt: ISO string,                   // optional; set by every in-app change
   }
 
@@ -44,6 +45,9 @@ const KIND_ALIASES = [
   ["deadline", /deadline|due|assignment|essay|report|submission|hand\s*-?in|paper|project/i],
   ["class", /class|lecture|seminar|tutorial|lab|workshop|session/i],
 ];
+
+/** Exams by kind, or by a title that starts with "EXAM" when the kind was left vague. */
+export const isExam = (d) => d.kind === "exam" || /^\s*exam\b/i.test(d.title);
 
 const normKind = (k) => {
   if (KINDS.includes(k)) return k;
@@ -186,6 +190,8 @@ export function planFrom(settings, subjects = null) {
   const ws = parseFloat(String(raw.weeklyStudy ?? "").replace(",", "."));
   if (Number.isFinite(ws) && ws >= 0) plan.weeklyStudy = Math.min(100, roundHalf(ws));
   if (Array.isArray(raw.breaks)) plan.breaks = normBreaks(raw.breaks);
+  const start = normDate(raw.startDate)?.date;
+  if (start) plan.startDate = start;
   const note = normNote(raw.note);
   if (note) plan.note = note;
   if (typeof raw.updatedAt === "string") plan.updatedAt = raw.updatedAt;
@@ -337,7 +343,7 @@ export function suggestNext(entries, subjects, plan, today) {
     if (!lastDay[e.subject] || e.date > lastDay[e.subject]) lastDay[e.subject] = e.date;
     if (e.date === today) todayMin[e.subject] = (todayMin[e.subject] || 0) + (Number(e.minutes) || 0);
   });
-  const soon = upcoming(plan, today, 14, { overdueDays: 0 }).filter((d) => d.kind === "exam" || d.kind === "deadline");
+  const soon = upcoming(plan, today, 14, { overdueDays: 0 }).filter((d) => isExam(d) || d.kind === "deadline");
   const targets = Object.fromEntries(targetProgress(entries, subjects, plan, today).map((t) => [t.subject.id, t]));
   const fmt = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${Math.round(m % 60)}m` : ""}` : `${Math.round(m)}m`);
 
@@ -348,7 +354,7 @@ export function suggestNext(entries, subjects, plan, today) {
     const d = soon.find((x) => x.subject === s.id);
     if (d) {
       score += 100 / (d.daysLeft + 1);
-      why.push(`${d.kind === "exam" ? "exam" : d.title || "deadline"} ${countdownLabel(d.daysLeft)}`);
+      why.push(`${isExam(d) ? "exam" : d.title || "deadline"} ${countdownLabel(d.daysLeft)}`);
     }
     const t = targets[s.id];
     if (t && t.status === "behind") {
