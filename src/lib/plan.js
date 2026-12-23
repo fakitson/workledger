@@ -24,7 +24,6 @@
       hours,                                 // weekly study target during the break; 0 = excluded entirely
       source,                                // optional, e.g. "calendar"
     }],
-    startDate: "2026-12-23",                 // optional; blocks before this day are kept but never shown or counted
     updatedAt: ISO string,                   // optional; set by every in-app change
   }
 
@@ -32,7 +31,8 @@
   Deadlines without a title or a valid date are dropped; unknown kinds become
   "other"; targets may be numbers or numeric strings (or an array of
   { subject, hours }); `note` may be a plain string. Extra fields on a deadline
-  are kept as they are.
+  are kept as they are. A `startDate` (a short-lived cutoff that hid older
+  blocks) is ignored: every block counts.
 */
 
 import { daysBetween, isValidKey, shiftKey, weekStartKey } from "./dates";
@@ -190,8 +190,6 @@ export function planFrom(settings, subjects = null) {
   const ws = parseFloat(String(raw.weeklyStudy ?? "").replace(",", "."));
   if (Number.isFinite(ws) && ws >= 0) plan.weeklyStudy = Math.min(100, roundHalf(ws));
   if (Array.isArray(raw.breaks)) plan.breaks = normBreaks(raw.breaks);
-  const start = normDate(raw.startDate)?.date;
-  if (start) plan.startDate = start;
   const note = normNote(raw.note);
   if (note) plan.note = note;
   if (typeof raw.updatedAt === "string") plan.updatedAt = raw.updatedAt;

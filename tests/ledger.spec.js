@@ -416,35 +416,25 @@ test("changing the weekly goal changes what is left", async ({ page }) => {
   await expect(page.getByTestId("week-left")).toHaveText("2h 30m to go");
 });
 
-test("a start date hides earlier blocks everywhere but keeps them", async ({ page }) => {
-  const old = addDays(new Date(), -40);
-  await seed(page, baseState([entry({ minutes: 45 }), entry({ date: dayKey(old), minutes: 600, output: "old block" })], { plan: { startDate: dayKey(new Date()) } }));
+test("an old start date left in the plan hides nothing and is dropped on the next change", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 23, 18));
+  const seedEntries = [entry({ date: "2026-12-23", minutes: 45 }), entry({ date: "2026-12-02", minutes: 60 }), entry({ date: "2026-10-09", minutes: 120 })];
+  await seed(page, baseState(seedEntries, { plan: { startDate: "2026-12-23" } }));
   await page.goto("/");
-  for (const i of [0, 1, 2]) await expect(page.getByTestId("frames").getByRole("button").nth(i)).toContainText("45m");
-  // a goal set on the start day is spread over the days left, so the week still asks for all of it
-  await expect(page.getByTestId("week-target")).toHaveText("of 20h");
-  await page.goto("/#/ledger");
-  await expect(page.getByRole("button", { name: /Week of/ })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: /Download backup \(2 blocks\)/ })).toBeVisible();
-  await page.goto("/#/insights/year");
-  await expect(page.getByTestId("stat-worked")).toContainText("45m");
-  await expect(page.getByRole("button", { name: "Previous period" })).toBeDisabled();
-
-  // saving something keeps the hidden block; clearing the date brings it back
-  await page.goto("/");
+  const totals = page.getByTestId("frames").getByRole("button");
+  await expect(totals.nth(0)).toContainText("45m");
+  await expect(totals.nth(1)).toContainText("1h 45m");
+  await expect(totals.nth(2)).toContainText("3h 45m");
   await page.getByTestId("pace-edit").click();
-  await expect(page.getByTestId("start-hidden")).toContainText("1 earlier block is hidden");
-  await page.getByTestId("start-clear").click();
+  await page.getByTestId("pace-weekly").fill("15");
   const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), KEY);
-  expect(saved.entries).toHaveLength(2);
+  expect(saved.entries).toHaveLength(3);
   expect(saved.settings.plan.startDate).toBeUndefined();
-  await page.goto("/#/ledger");
-  await expect(page.getByRole("button", { name: /Week of/ })).toHaveCount(2);
 });
 
 test("on 1 January the year total starts again from zero", async ({ page }) => {
   await page.clock.setFixedTime(new Date(2027, 0, 1, 10));
-  await seed(page, baseState([entry({ date: "2026-12-30", minutes: 120 })], { plan: { startDate: "2026-12-23" } }));
+  await seed(page, baseState([entry({ date: "2026-12-30", minutes: 120 })], {}));
   await page.goto("/");
   const totals = page.getByTestId("frames").getByRole("button");
   await expect(totals.nth(1)).toContainText("0m");
