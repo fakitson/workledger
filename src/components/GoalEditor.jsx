@@ -3,11 +3,11 @@ import { C, btn, ghostBtn, input, label, linkBtn, note } from "../theme";
 import { fmtDay, shiftKey } from "../lib/dates";
 import { breakDays, weeklyStudyOf } from "../lib/pace";
 
-/* The study goal: hours a week, the day counting starts, and holidays that lower the target. */
+/* The study goal: hours a week, and holidays that lower the target. */
 
 const smallBtn = { ...ghostBtn(), padding: "6px 12px" };
 
-export default function GoalEditor({ plan, today, change, hidden = 0 }) {
+export default function GoalEditor({ plan, today, change }) {
   const weekly = weeklyStudyOf(plan);
   const breaks = plan.breaks || [];
   const [draft, setDraft] = useState(null);
@@ -33,32 +33,6 @@ export default function GoalEditor({ plan, today, change, hidden = 0 }) {
             change((p) => ({ ...p, weeklyStudy: v }));
           }}
         />
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
-        <label htmlFor="start-date" style={{ ...label, color: C.ink }}>
-          Count from
-        </label>
-        <input
-          id="start-date"
-          data-testid="start-date"
-          type="date"
-          max={today}
-          style={{ ...input, width: 160 }}
-          value={plan.startDate || ""}
-          onChange={(e) => {
-            const v = e.target.value;
-            change(({ startDate: _old, ...p }) => (v ? { ...p, startDate: v } : p));
-          }}
-        />
-        {plan.startDate && (
-          <button data-testid="start-clear" style={linkBtn} onClick={() => change(({ startDate: _old, ...p }) => p)}>
-            Show everything
-          </button>
-        )}
-        <span data-testid="start-hidden" style={{ ...note, flexBasis: "100%" }}>
-          {hidden ? `${hidden} earlier block${hidden === 1 ? " is" : "s are"} hidden. Nothing is deleted.` : "Blocks before this day are hidden, never deleted."}
-        </span>
       </div>
 
       <div style={{ ...label, color: C.ink, marginTop: 18 }}>Holidays and trips</div>

@@ -15,7 +15,6 @@ A study tracker. You set hours of study a week, time your blocks, and Today show
 - **Ending a block** is one tap: pick a face (😩 → 🤩) and it's saved. Notes, proof and edits are optional, behind "add a note".
 - **Review** tab: a ~30-second all-taps daily review (mood, energy, MVP subject, tomorrow's #1) that ends with a day stamp, and "Week wrapped" at the end of the week. Today shows a prompt after 18:00 / from Friday evening.
 - **Study this week** on Today: hours done against the weekly goal (default 20 h, `plan.weeklyStudy`), what is left, whether you are on pace, and today's share (what was left this morning, split over the days left). Under it: totals for today, this month and this year; the year starts from zero every 1 January. Holidays (`plan.breaks`: `{label, from, to, hours}`; hours 0 = no goal) lower the goal for the days they cover. "Change goal" edits all of it.
-- **Start date** (`plan.startDate`): blocks before it stay in the ledger, backups and exports, but no page shows or counts them. That first week's hours are spread over the days that remain.
 - **Your normal week** on Insights: average study per finished non-holiday week, weekdays vs weekends, and weeks on goal.
 - **Goals** on Today: a countdown to every exam (kind `exam`, or a title starting with "EXAM"), the next things to do, a short note, and optional weekly hours per subject.
 - **Onboarding**: a new ledger asks for your courses and other work; nothing personal is built in.
