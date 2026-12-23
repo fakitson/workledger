@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { C, DISP, btn, h2, input, label, linkBtn, note } from "../theme";
+import { C, FONT, btn, h2, input, label, linkBtn, note } from "../theme";
 import { DEFAULT_SUBJECTS, newSubject } from "../lib/subjects";
 
 const FOCUS_IDEAS = ["Side project", "Job applications", "Admin & paperwork", "Reading", "Coding"];
@@ -32,19 +32,19 @@ export default function Onboarding({ onDone, onRestore }) {
     onDone(subjects, name.trim());
   };
   const chip = (text, onRemove) => (
-    <span key={text} style={{ display: "inline-flex", alignItems: "center", gap: 6, border: `1.5px solid ${C.ink}`, background: C.card, padding: "5px 9px", fontSize: 13 }}>
+    <span key={text} style={{ display: "inline-flex", alignItems: "center", gap: 6, border: `1px solid ${C.rule}`, background: C.card, padding: "5px 9px", fontSize: 14 }}>
       {text}
-      <button aria-label={`remove ${text}`} onClick={onRemove} style={{ ...linkBtn, color: C.red, fontSize: 14 }}>
+      <button aria-label={`remove ${text}`} onClick={onRemove} style={{ ...linkBtn, color: C.red, fontSize: 15 }}>
         ×
       </button>
     </span>
   );
 
   return (
-    <div data-testid="onboarding" style={{ margin: "16px 20px 0", border: `2px solid ${C.ink}`, background: C.card, padding: "18px 18px 16px" }}>
-      <div style={{ ...h2, fontSize: 22 }}>WELCOME TO YOUR LEDGER</div>
-      <div style={{ fontSize: 13, marginTop: 6, lineHeight: 1.5 }}>
-        Workledger measures the time you spend focused, mainly on studying. Tell it what you're studying, and it'll keep a total for each course.
+    <div data-testid="onboarding" style={{ marginBottom: 32, borderRadius: 14, border: `1px solid ${C.rule}`, background: C.card, padding: 24 }}>
+      <div style={{ ...h2, fontSize: 22 }}>Welcome to your ledger</div>
+      <div style={{ fontSize: 14, marginTop: 6, lineHeight: 1.5 }}>
+        Workledger measures the time you spend studying. Tell it what you're studying, and it'll keep a total for each course.
       </div>
 
       <div style={{ ...label, marginTop: 14 }}>Your first name · optional</div>
@@ -67,17 +67,17 @@ export default function Onboarding({ onDone, onRestore }) {
         </button>
       </div>
 
-      <div style={{ ...label, marginTop: 18 }}>2 · Anything else you focus on? · optional</div>
+      <div style={{ ...label, marginTop: 18 }}>2 · Other work you want to time? · optional</div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
         {others.map((n) => chip(n, () => setOthers(others.filter((x) => x !== n))))}
         {FOCUS_IDEAS.filter((i) => !others.includes(i)).map((i) => (
-          <button key={i} onClick={() => setOthers([...others, i])} style={{ border: `1.5px dashed ${C.rule}`, background: "transparent", color: C.inkSoft, cursor: "pointer", padding: "5px 9px", fontFamily: "inherit", fontSize: 12 }}>
+          <button key={i} onClick={() => setOthers([...others, i])} style={{ border: `1px dashed ${C.rule}`, background: "transparent", color: C.inkSoft, cursor: "pointer", padding: "5px 9px", fontFamily: "inherit", fontSize: 13 }}>
             + {i}
           </button>
         ))}
       </div>
       <input
-        aria-label="Other focus"
+        aria-label="Other work"
         style={{ ...input, marginTop: 8, maxWidth: 360 }}
         value={o}
         placeholder="or type your own, Enter to add"
@@ -86,7 +86,7 @@ export default function Onboarding({ onDone, onRestore }) {
       />
 
       <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", marginTop: 18 }}>
-        <button data-testid="onboard-done" style={{ ...btn(C.ink, C.paper), fontFamily: DISP }} onClick={finish}>
+        <button data-testid="onboard-done" style={{ ...btn(C.ink, C.paper), fontFamily: FONT }} onClick={finish}>
           {(() => {
             const n = courses.length + (c.trim() && !courses.some((x) => x.toLowerCase() === c.trim().toLowerCase()) ? 1 : 0);
             return n ? `Start tracking ${n} course${n === 1 ? "" : "s"} →` : "Start tracking →";

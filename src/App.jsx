@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { fetchRemote, getSyncStatus, hasPendingSync, lastSavedAt, loadState, onSyncStatus, planIsNewer, saveState } from "./storage";
-import { C, DISP, MONO, h2, input, isDark, label, linkBtn, nightColor, note } from "./theme";
+import { C, FONT, ghostBtn, input, isDark, label, linkBtn, nightColor, note } from "./theme";
 import { applyTheme, readTheme } from "./lib/themePref";
-import { clockFmt, dayKey, fmtMin, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
+import { clockFmt, dayKey, dur, hhmmOf, isValidKey, shiftKey, todayKey, uid, weekStartKey } from "./lib/dates";
 import { isVerified, records } from "./lib/insights";
 import { buildBank, download, statementMarkdown } from "./lib/statement";
 import { PLOT_PRICE_MIN } from "./lib/world";
@@ -23,11 +23,12 @@ import WorldPage from "./pages/WorldPage";
 import ReviewPage from "./pages/ReviewPage";
 import SubjectPage from "./pages/SubjectPage";
 import { crossed } from "./lib/milestones";
-import { planFrom } from "./lib/plan";
-import { weekPace } from "./lib/pace";
+import { planFrom, withPlan } from "./lib/plan";
+import { sinceStart, studyEntries, yearStartKey } from "./lib/pace";
+import GoalEditor from "./components/GoalEditor";
 
 const CURRENCIES = { EUR: "€", USD: "$", GBP: "£", BRL: "R$" };
-export const DEFAULT_SETTINGS = { name: "", rate: 25, currency: "EUR", dailyGoal: 4, weeklyGoal: 20 };
+export const DEFAULT_SETTINGS = { name: "", rate: 25, currency: "EUR" };
 
 const PAGES = [
   { id: "today", label: "Today" },
@@ -251,7 +252,7 @@ export default function WorkLedger() {
   useEffect(() => {
     document.title = running
       ? `${running.pausedAt ? "❚❚" : "●"} ${clockFmt(elapsedSec)} · ${subjectName(running.subject) || running.project}`
-      : "Work Ledger";
+      : "Workledger";
   }, [running, elapsedSec, subjIdx]);
 
   /* ---------- lifetime numbers ---------- */
@@ -273,21 +274,11 @@ export default function WorkLedger() {
     return { vMin, uMin, payMin, weeklyRun, annualMin: weeklyRun * 52 };
   }, [entries]);
   const today = todayKey();
-  const recs = useMemo(() => records(entries), [entries, today]);
+  // Pages only see blocks since the start date. The full history stays in `entries` for saving, backups and the wallet.
+  const plan = useMemo(() => planFrom(settings, subjects), [settings, subjects]);
+  const shown = useMemo(() => sinceStart(entries, plan.startDate), [entries, plan.startDate]);
+  const recs = useMemo(() => records(studyEntries(shown, subjects)), [shown, subjects, today]);
   const walletMin = stats.payMin - world.length * PLOT_PRICE_MIN;
-
-  const frames = useMemo(() => {
-    const ws = weekStartKey(today); // week runs Monday to Sunday
-    const ms = today.slice(0, 8) + "01";
-    return [
-      { id: "day", title: "Today", t: subjectTotals(entries, subjects, today, today) },
-      { id: "week", title: "This week", t: subjectTotals(entries, subjects, ws, shiftKey(ws, 6)) },
-      { id: "month", title: "This month", t: subjectTotals(entries, subjects, ms, today.slice(0, 8) + "31") },
-      { id: "all", title: "All time", t: subjectTotals(entries, subjects) },
-    ];
-  }, [entries, subjects, today]);
-  const thisWeek = frames[1].t;
-  const weekStudyTarget = useMemo(() => weekPace([], subjects, planFrom(settings, subjects), today).target, [settings, subjects, today]);
 
   /* ---------- sprint end: chime, buzz, notify; keep the screen on while a sprint runs ---------- */
   const sprintKey = running?.mode === "focus" ? running.startedAt : null;
@@ -328,7 +319,7 @@ export default function WorkLedger() {
   // recent topics per subject, newest first, for the topic suggestions
   const topics = useMemo(() => {
     const out = {};
-    [...entries]
+    [...shown]
       .sort((a, b) => b.date.localeCompare(a.date) || (b.startedAt || 0) - (a.startedAt || 0))
       .forEach((e) => {
         const t = e.project?.trim();
@@ -337,7 +328,7 @@ export default function WorkLedger() {
         if (list.length < 12 && !list.includes(t)) list.push(t);
       });
     return out;
-  }, [entries, subjIdx]);
+  }, [shown, subjIdx]);
 
   /* ---------- actions ---------- */
   const inCooldown = Date.now() < cooldownUntil;
@@ -392,6 +383,7 @@ export default function WorkLedger() {
       suspect: mins < 5,
     });
     setRunning(null);
+    window.scrollTo({ top: 0 }); // the closing card opens at the top
     setCooldownUntil(Date.now() + 3000);
   };
   const manual = (date = todayKey()) => {
@@ -434,11 +426,12 @@ export default function WorkLedger() {
     const before = draft;
     setDraft(null);
     const face = MOODS.find((m) => m.v === e.mood)?.face || "✓";
-    const prevMin = entries.filter((x) => x.subject === e.subject).reduce((a, x) => a + (Number(x.minutes) || 0), 0);
+    const yearStart = yearStartKey(today, plan);
+    const prevMin = shown.filter((x) => x.subject === e.subject && x.date >= yearStart).reduce((a, x) => a + (Number(x.minutes) || 0), 0);
     const stampHit = crossed(prevMin, prevMin + e.minutes);
     setToast({
       id: e.id,
-      text: stampHit ? `★ ${stampHit} of ${subjectName(e.subject)} reached! ${face}` : `Saved ${fmtMin(e.minutes)} of ${subjectName(e.subject) || e.project} ${face}`,
+      text: stampHit ? `★ ${stampHit} of ${subjectName(e.subject)} reached! ${face}` : `Saved ${dur(e.minutes)} of ${subjectName(e.subject) || e.project} ${face}${plan.startDate && e.date < plan.startDate ? " (hidden, it's before your start date)" : ""}`,
       undo: () => {
         setEntries((list) => list.filter((x) => x.id !== e.id));
         setDraft(before);
@@ -461,108 +454,62 @@ export default function WorkLedger() {
   const exportStatement = () =>
     download(`work-statement-${new Date().toISOString().slice(0, 10)}.md`, statementMarkdown({ bank: buildBank(entries), settings, stats, sym }));
 
-  if (!ready) return <div style={{ background: C.paper, color: C.inkSoft, fontFamily: MONO, padding: 40 }}>Opening the ledger…</div>;
+  if (!ready) return <div style={{ background: C.paper, color: C.inkSoft, fontFamily: FONT, padding: 40 }}>Opening the ledger…</div>;
 
   const updateSettings = (fn) => setSettings((st) => fn(st));
   const setSubjects = (list) => {
     const raw = Object.fromEntries(rawSubjects.map((x) => [x.id, x.color]));
     setSettings((st) => ({ ...st, subjects: list.map((x) => (raw[x.id] ? { ...x, color: raw[x.id] } : x)) }));
   };
-  const pageProps = { entries, settings, subjects, updateSettings, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
+  const pageProps = { entries: shown, hiddenCount: entries.length - shown.length, settings, subjects, updateSettings, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
 
   return (
-    <div style={{ background: C.paper, color: C.ink, fontFamily: MONO, minHeight: "100%", padding: "0 0 48px" }}>
-      {/* header */}
-      <div style={{ padding: "22px 20px 14px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16 }}>
-          <div>
-            <div style={{ fontFamily: DISP, fontSize: 34, fontWeight: 600, letterSpacing: "0.06em", lineHeight: 1 }}>WORK LEDGER</div>
-            <div style={{ ...label, marginTop: 6 }}>
-              {settings.name ? `${settings.name} · ` : ""}study &amp; focus time
-              <button onClick={() => setShowSettings((s) => !s)} style={{ ...linkBtn, marginLeft: 10 }}>
-                {showSettings ? "close settings" : "settings"}
-              </button>
-              <button
-                data-testid="theme-toggle"
-                onClick={cycleTheme}
-                title={`Theme: ${theme === "auto" ? "follows your device" : theme}. Tap to change.`}
-                aria-label={`Theme: ${theme}`}
-                style={{ ...linkBtn, marginLeft: 10 }}
-              >
-                {theme === "auto" ? "auto theme" : theme === "dark" ? "☾ night" : "☀ day"}
-              </button>
-              {account?.configured && (sync === "offline" || sync === "error") ? (
-                <span data-testid="sync-status" title="Everything is saved on this device and will upload when the connection is back." style={{ marginLeft: 10, color: C.gold }}>
-                  {sync === "offline" ? "⚠ offline · saved here" : "⚠ not synced yet · retrying"}
-                </span>
-              ) : (
-                account?.configured &&
-                (account.isAnonymous ? (
-                  <button data-testid="header-signin" onClick={openAccount} style={{ ...linkBtn, marginLeft: 10, color: C.gold }}>
-                    sync devices
-                  </button>
-                ) : (
-                  <span data-testid="sync-status" title={`Signed in as ${account.email}`} style={{ marginLeft: 10, color: C.forest }}>
-                    {sync === "saving" ? "☁ saving…" : "☁ synced"}
-                  </span>
-                ))
-              )}
-            </div>
-          </div>
-          <div data-testid="lifetime" style={{ display: "flex", gap: 22, textAlign: "right", flexWrap: "wrap" }}>
-            <div>
-              <div style={label}>Study this week</div>
-              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, color: C.stamp, lineHeight: 1 }}>{fmtMin(thisWeek.study)}</div>
-              {weekStudyTarget > 0 && (
-                <div data-testid="header-study-target" style={{ ...note, marginTop: 3, color: thisWeek.study >= weekStudyTarget ? C.forest : C.inkSoft }}>
-                  of {fmtMin(weekStudyTarget).replace(" 00m", "h")} · {thisWeek.study >= weekStudyTarget ? "hit ✓" : `${fmtMin(weekStudyTarget - thisWeek.study)} left`}
-                </div>
-              )}
-            </div>
-            <div>
-              <div style={label}>Focus this week</div>
-              <div className="lifetime-num" style={{ fontFamily: DISP, fontSize: 40, fontWeight: 600, lineHeight: 1 }}>{fmtMin(thisWeek.focus)}</div>
-            </div>
-            <div style={{ alignSelf: "flex-end" }}>
-              <div style={label}>Wallet</div>
-              <div style={{ fontFamily: DISP, fontSize: 20, fontWeight: 600, color: C.red, lineHeight: 1.2 }}>{money(walletMin)}</div>
-            </div>
-          </div>
+    <div style={{ background: C.paper, color: C.ink, fontFamily: FONT, minHeight: "100%", paddingBottom: 48 }}>
+      <header className="top">
+        <a href="#/today" className="wordmark">
+          Workledger
+        </a>
+        <nav aria-label="Pages">
+          {PAGES.map((p) => (
+            <a key={p.id} href={`#/${p.id}`} aria-current={route.page === p.id ? "page" : undefined}>
+              {p.label}
+            </a>
+          ))}
+        </nav>
+        <div className="top-end">
+          {running && (
+            <a href="#/today" data-testid="running-pill" className="pill" style={{ color: running.pausedAt ? C.inkSoft : subjIdx[running.subject]?.color || C.ink }}>
+              {running.pausedAt ? "Paused" : "●"} {Math.floor(elapsedSec / 60)} min, {subjectName(running.subject) || running.project}
+            </a>
+          )}
+          {account?.configured && (sync === "offline" || sync === "error") && (
+            <span data-testid="sync-status" title="Everything is saved on this device and will upload when the connection is back." style={{ ...label, color: C.gold }}>
+              {sync === "offline" ? "Offline, saved here" : "Not synced yet, retrying"}
+            </span>
+          )}
+          <button onClick={() => setShowSettings((x) => !x)} aria-expanded={showSettings} style={linkBtn}>
+            {showSettings ? "Close settings" : "Settings"}
+          </button>
         </div>
+      </header>
 
+      <div className="page narrow" style={{ paddingTop: 0, paddingBottom: 0 }}>
         {showSettings && (
-          <div style={{ marginTop: 16, border: `1.5px solid ${C.ink}`, background: C.card, padding: "14px 16px" }}>
+          <div style={{ marginBottom: 32, border: `1px solid ${C.ruleFaint}`, borderRadius: 14, background: C.card, padding: "14px 16px" }}>
             <AccountPanel account={account} onChanged={refreshAccount} />
             <div style={{ height: account?.configured ? 20 : 0 }} />
-            <SubjectSettings subjects={rawSubjects} entries={entries} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
-            <div style={{ ...label, color: C.ink, marginTop: 20 }}>Goals &amp; wallet</div>
-            <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap" }}>
+            <SubjectSettings subjects={rawSubjects} entries={entries} shown={shown} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
+            <div style={{ ...label, color: C.ink, fontWeight: 600, marginTop: 26 }}>Study goal</div>
+            <GoalEditor plan={plan} today={today} hidden={entries.length - shown.length} change={(fn) => setSettings((st) => withPlan(st, fn, subjects))} />
+            <div style={{ ...label, color: C.ink, fontWeight: 600, marginTop: 26 }}>You and your screen</div>
+            <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
               <div style={{ flex: "1 1 160px" }}>
                 <div style={label}>Your name</div>
-                <input style={input} value={settings.name} placeholder="your name" onChange={(e) => setSettings({ ...settings, name: e.target.value })} />
+                <input aria-label="Your name" style={input} value={settings.name} onChange={(e) => setSettings({ ...settings, name: e.target.value })} />
               </div>
-              <div style={{ width: 120 }}>
-                <div style={label}>Daily goal · h</div>
-                <input
-                  style={input}
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={settings.dailyGoal}
-                  onChange={(e) => setSettings({ ...settings, dailyGoal: Math.max(0, Number(e.target.value) || 0) })}
-                />
-              </div>
-              <div style={{ width: 120 }}>
-                <div style={label}>Weekly goal · h</div>
-                <input
-                  style={input}
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={settings.weeklyGoal}
-                  onChange={(e) => setSettings({ ...settings, weeklyGoal: Math.max(0, Number(e.target.value) || 0) })}
-                />
-              </div>
+              <button data-testid="theme-toggle" onClick={cycleTheme} aria-label={`Theme: ${theme}`} style={ghostBtn()}>
+                Theme: {theme === "auto" ? "same as device" : theme === "dark" ? "night" : "day"}
+              </button>
               <div style={{ width: 110 }}>
                 <div style={label}>Wallet rate / hr</div>
                 <input style={input} type="number" value={settings.rate} onChange={(e) => setSettings({ ...settings, rate: Number(e.target.value) || 0 })} />
@@ -579,101 +526,15 @@ export default function WorkLedger() {
               </div>
             </div>
             <div style={{ ...note, marginTop: 8 }}>
-              The wallet is play money for the World page: each verified hour earns the rate above. Goals count all focus time.
+              The wallet is play money for the World page: each verified hour earns the rate above.
             </div>
           </div>
         )}
 
-        {/* time frames at a glance */}
-        <div data-testid="frames" className="frames" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 0, marginTop: 16, border: `1.5px solid ${C.ink}` }}>
-          {frames.map((f, i) => (
-            <button
-              key={f.id}
-              className={`f-${f.id}`}
-              onClick={() => go(`/insights/${f.id}/${today}`)}
-              style={{
-                background: "none",
-                border: "none",
-                borderLeft: i ? `1px solid ${C.rule}` : "none",
-                padding: "8px 12px",
-                textAlign: "left",
-                cursor: "pointer",
-                fontFamily: "inherit",
-                color: "inherit",
-              }}
-            >
-              <div style={label}>
-                {f.title}
-                {i === 0 && recs.streak > 1 && (
-                  <span data-testid="streak-chip" title={`Focused ${recs.streak} days in a row · best ${recs.longestStreak}`} style={{ color: C.red, marginLeft: 6 }}>
-                    🔥 {recs.streak} days
-                  </span>
-                )}
-              </div>
-              <div style={{ fontFamily: DISP, fontSize: 20, fontWeight: 600, color: C.stamp }}>{fmtMin(f.t.study)} study</div>
-              <div style={{ fontSize: 11, color: C.inkSoft }}>{fmtMin(f.t.focus)} focus in total</div>
-            </button>
-          ))}
-        </div>
       </div>
 
-      {/* navigation */}
-      <nav
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 5,
-          background: C.paper,
-          borderTop: `2px solid ${C.ink}`,
-          borderBottom: `2px solid ${C.ink}`,
-          display: "flex",
-          alignItems: "stretch",
-          flexWrap: "wrap",
-          padding: "0 12px",
-        }}
-      >
-        {PAGES.map((p) => {
-          const active = route.page === p.id;
-          return (
-            <a
-              key={p.id}
-              href={`#/${p.id}`}
-              aria-current={active ? "page" : undefined}
-              style={{
-                ...h2,
-                fontSize: 14,
-                padding: "12px 10px 10px",
-                color: active ? C.ink : C.inkSoft,
-                textDecoration: "none",
-                borderBottom: `3px solid ${active ? C.red : "transparent"}`,
-              }}
-            >
-              {p.label.toUpperCase()}
-            </a>
-          );
-        })}
-        {running && (
-          <a
-            href="#/today"
-            data-testid="running-pill"
-            style={{
-              marginLeft: "auto",
-              alignSelf: "center",
-              fontSize: 12,
-              color: running.pausedAt ? C.inkSoft : running.mode === "focus" ? C.gold : C.red,
-              textDecoration: "none",
-              border: `1px solid currentColor`,
-              padding: "3px 8px",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {running.pausedAt ? "❚❚ paused" : "● focusing"} · {Math.floor(elapsedSec / 60)} min · {subjectName(running.subject) || running.project}
-          </a>
-        )}
-      </nav>
-
       {authError && (
-        <div data-testid="auth-error" role="alert" style={{ padding: "12px 20px", background: C.paperDeep, borderBottom: `2px solid ${C.red}`, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", fontSize: 13 }}>
+        <div data-testid="auth-error" role="alert" style={{ padding: "12px 20px", background: C.paperDeep, borderBottom: `2px solid ${C.red}`, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", fontSize: 14 }}>
           <span style={{ flex: "1 1 240px" }}>{authError}</span>
           <button
             style={{ ...linkBtn, color: C.red }}
@@ -690,13 +551,12 @@ export default function WorkLedger() {
         </div>
       )}
 
-      {draft && <DraftForm key={draft.id} draft={draft} setDraft={setDraft} onCommit={commit} money={money} subjects={subjects} />}
+      {draft && <DraftForm key={draft.id} draft={draft} setDraft={setDraft} onCommit={commit} subjects={subjects} />}
 
       {route.page === "today" && (
         <TodayPage
           {...pageProps}
-          stats={{ ...stats, streak: recs.streak }}
-          running={running}
+                    running={running}
           elapsedSec={elapsedSec}
           focusDone={focusDone}
           focusLeft={focusLeft}
@@ -741,8 +601,8 @@ export default function WorkLedger() {
 
       <Toast toast={toast} onClose={() => setToast(null)} />
 
-      <footer data-testid="version" style={{ padding: "36px 20px 0", fontSize: 10, color: C.inkSoft, textAlign: "center" }}>
-        Work Ledger · version {__BUILD_COMMIT__} · built{" "}
+      <footer data-testid="version" style={{ padding: "36px 20px 0", fontSize: 12, color: C.inkSoft, textAlign: "center" }}>
+        Workledger, version {__BUILD_COMMIT__}, built{" "}
         {new Date(__BUILD_TIME__).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
       </footer>
     </div>

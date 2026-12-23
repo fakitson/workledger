@@ -17,14 +17,14 @@ export default function WorldPage({ world, setWorld, walletMin, money }) {
   };
 
   return (
-    <div style={{ padding: "22px 20px 8px" }}>
+    <div className="page">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 4 }}>
-        <div style={h2}>THE WORLD · {worldPct}% FORESTED</div>
-        <div style={{ fontSize: 12, color: C.inkSoft }}>
+        <div style={h2}>The world, {worldPct}% forested</div>
+        <div style={{ fontSize: 13, color: C.inkSoft }}>
           plot: <b style={{ color: C.ink }}>{money(PLOT_PRICE_MIN)}</b> · planted {world.length}/{CELLS.length} · spent {money(spentMin)}
         </div>
       </div>
-      <div style={{ fontSize: 12, color: C.inkSoft, marginBottom: 10 }}>
+      <div style={{ fontSize: 13, color: C.inkSoft, marginBottom: 10 }}>
         Tap a land plot to plant a forest with wallet money ({money(walletMin)} available). Green the whole Earth and Mars unlocks.
         {msg && <span style={{ color: C.stamp }}> {msg}</span>}
       </div>
@@ -38,7 +38,7 @@ export default function WorldPage({ world, setWorld, walletMin, money }) {
             minWidth: "max-content",
             background: C.ocean,
             padding: 4,
-            border: `1.5px solid ${C.ink}`,
+            border: `1px solid ${C.rule}`,
           }}
         >
           {Array.from({ length: ROWS * COLS }, (_, i) => {
@@ -57,7 +57,7 @@ export default function WorldPage({ world, setWorld, walletMin, money }) {
           })}
         </div>
       </div>
-      <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: 11, color: C.inkSoft, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: 13, color: C.inkSoft, flexWrap: "wrap" }}>
         <span style={{ display: "flex", gap: 5, alignItems: "center" }}>
           <span style={{ width: 11, height: 11, background: C.soil }} /> unclaimed land
         </span>
@@ -69,7 +69,7 @@ export default function WorldPage({ world, setWorld, walletMin, money }) {
             {r}: {regionPlanted[r] || 0}/{REGION_TOTALS[r] || 0}
           </span>
         ))}
-        {world.length === CELLS.length && CELLS.length > 0 && <span style={{ color: C.gold, fontWeight: 600 }}>★ EARTH COMPLETE — MARS AWAITS</span>}
+        {world.length === CELLS.length && CELLS.length > 0 && <span style={{ color: C.gold, fontWeight: 600 }}>Earth complete. Mars awaits.</span>}
       </div>
     </div>
   );

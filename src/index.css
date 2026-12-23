@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Oswald:wght@400;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap");
 
 * {
   box-sizing: border-box;
@@ -44,10 +44,6 @@ button:disabled {
   outline-offset: -1px;
 }
 
-nav a:hover {
-  color: var(--ink) !important;
-}
-
 button:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--stamp);
@@ -73,16 +69,210 @@ a:focus-visible {
   }
 }
 
-/* phones: a shorter header so the clock is close to the top */
+button {
+  border-radius: 8px;
+}
+
+.cell,
+.plot,
+.barcol {
+  border-radius: 2px;
+}
+
+/* a button that reads as text or as a row */
+.plain {
+  border-radius: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.plain:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.plain:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+/* ---------- header ---------- */
+
+.top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 18px 24px;
+}
+
+.wordmark {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.top nav {
+  display: flex;
+  gap: 4px 20px;
+}
+
+.top nav a {
+  font-size: 15px;
+  color: var(--ink-soft);
+  text-decoration: none;
+  padding: 6px 0;
+}
+
+.top nav a:hover {
+  color: var(--ink);
+}
+
+.top nav a[aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+.top-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.pill {
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* ---------- pages ---------- */
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px 24px 0;
+}
+
+.page.narrow {
+  max-width: 1120px;
+}
+
+.page.narrow > * {
+  max-width: 800px;
+}
+
+.today {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-areas:
+    "week goals"
+    "clock goals"
+    "blocks goals";
+  grid-template-rows: auto auto 1fr;
+  gap: 44px 72px;
+}
+
+.today-week {
+  grid-area: week;
+}
+.today-clock {
+  grid-area: clock;
+}
+.today-goals {
+  grid-area: goals;
+}
+.today-blocks {
+  grid-area: blocks;
+}
+
+.hero-num {
+  font-size: 76px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.frames {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule-faint);
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--rule-faint);
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.notice {
+  display: flex;
+  gap: 12px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+  line-height: 1.5;
+  padding-bottom: 20px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--rule-faint);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 20px 24px;
+}
+
+@media (max-width: 860px) {
+  .today {
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+  }
+  /* while the clock runs, it comes first */
+  .today.is-running .today-clock {
+    order: -1;
+  }
+}
+
 @media (max-width: 600px) {
-  .frames .f-month,
-  .frames .f-all {
-    display: none;
+  .top {
+    padding: 14px 18px 8px;
+    gap: 6px 16px;
   }
-  .frames {
-    grid-template-columns: 1fr 1fr !important;
+  .top nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
   }
-  .lifetime-num {
-    font-size: 30px !important;
+  .page {
+    padding: 18px 18px 0;
+  }
+  .hero-num {
+    font-size: 60px;
+  }
+  .panel {
+    padding: 18px;
+  }
+  .start {
+    width: 100%;
+  }
+  .day-min {
+    font-size: 11px !important;
   }
 }

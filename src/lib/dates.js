@@ -48,6 +48,13 @@ export const fmtMin = (m) => {
   return `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, "0")}m`;
 };
 
+/** Minutes for the screen: "45m", "2h", "2h 05m". (fmtMin stays the fixed format exports and backups rely on.) */
+export const dur = (m) => {
+  const t = Math.round(m);
+  if (t < 60) return `${t}m`;
+  return t % 60 ? `${Math.floor(t / 60)}h ${String(t % 60).padStart(2, "0")}m` : `${t / 60}h`;
+};
+
 export const clockFmt = (sec) =>
   `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(
     Math.floor(sec % 60)

@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { C, DISP, MONO, btn, ghostBtn, h2, input, label, linkBtn, note } from "../theme";
-import { fmtDay, fmtMin, shiftKey, todayKey } from "../lib/dates";
+import { C, FONT, btn, ghostBtn, h2, input, label, linkBtn, note } from "../theme";
+import { fmtDay, dur, shiftKey, todayKey } from "../lib/dates";
 import { subjectIndex } from "../lib/subjects";
 import {
   KINDS,
   addDeadline,
   clearNote,
   countdownLabel,
-  isPlanEmpty,
+  isExam,
   planFrom,
   removeDeadline,
   setTarget,
@@ -19,18 +19,16 @@ import {
 } from "../lib/plan";
 
 /*
-  COMING UP on Today: a note from Claude, the next deadlines/exams, and this
-  week's study targets. Everything here is editable with taps; the same data
+  Goals on Today: a note from Claude, a countdown to each exam, what's due next,
+  and optional weekly hours per subject. Everything here is editable with taps; the same data
   can be written from outside (see src/lib/plan.js for the JSON contract).
 */
 
-const MAX_ROWS = 6;
+const MAX_ROWS = 4;
 const HIDE_DONE_AFTER_MS = 2500;
 
 // "45m", "1h 10m"
-const shortMin = (m) => (Math.round(m) < 60 ? `${Math.round(m)}m` : fmtMin(m).replace(" 00m", "h").replace("hh", "h"));
-
-const urgency = (daysLeft) => (daysLeft <= 2 ? C.red : daysLeft <= 7 ? C.gold : C.inkSoft);
+const shortMin = (m) => (Math.round(m) < 60 ? `${Math.round(m)}m` : dur(m).replace(" 00m", "h").replace("hh", "h"));
 
 const STATUS = {
   done: ["done ✓", C.forest],
@@ -38,21 +36,6 @@ const STATUS = {
   on: ["on pace", C.stamp],
   behind: ["behind", C.red],
 };
-
-const chip = (color) => ({
-  fontFamily: DISP,
-  fontSize: 10,
-  letterSpacing: "0.12em",
-  textTransform: "uppercase",
-  color,
-  border: `1px solid ${color}`,
-  padding: "0 5px",
-  lineHeight: "15px",
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-});
-
-const smallBtn = { ...ghostBtn(), padding: "6px 12px", fontSize: 11 };
 
 export default function PlanPanel({ entries, subjects, settings, updateSettings }) {
   const today = todayKey();
@@ -68,13 +51,33 @@ export default function PlanPanel({ entries, subjects, settings, updateSettings 
   const timers = useRef({});
   useEffect(() => () => Object.values(timers.current).forEach(clearTimeout), []);
 
-  const list = useMemo(() => upcoming(plan, today, 21, { includeDone: true }), [plan, today]);
+  const exams = useMemo(
+    () => upcoming(plan, today, 366, { overdueDays: 0 }).filter(isExam),
+    [plan, today]
+  );
+  const list = useMemo(() => upcoming(plan, today, 21, { includeDone: true }).filter((d) => !isExam(d)), [plan, today]);
   const visible = list.filter((d) => !d.done || showDone || lingering[d.id]);
   const shown = showAll ? visible : visible.slice(0, MAX_ROWS);
   const doneCount = list.filter((d) => d.done).length;
-  const later = plan.deadlines.filter((d) => !d.done && d.date > shiftKey(today, 21)).length;
 
   const progress = useMemo(() => targetProgress(entries, subjects, plan, today), [entries, subjects, plan, today]);
+
+  const form = (d) => (
+    <DeadlineForm
+      key={d.id}
+      subjects={subjects}
+      initial={{ title: d.title, subject: d.subject || "", date: d.date, kind: d.kind, time: d.time || "" }}
+      onSave={(patch) => {
+        change((p) => updateDeadline(p, d.id, patch));
+        setEditing(null);
+      }}
+      onCancel={() => setEditing(null)}
+      onDelete={() => {
+        change((p) => removeDeadline(p, d.id));
+        setEditing(null);
+      }}
+    />
+  );
 
   const tick = (d) => {
     const nowDone = !d.done;
@@ -86,210 +89,142 @@ export default function PlanPanel({ entries, subjects, settings, updateSettings 
     } else setLingering(({ [d.id]: _x, ...rest }) => rest);
   };
 
-  const empty = isPlanEmpty(plan);
-
-  /* ---------- compact empty state ---------- */
-  if (empty && !editing && !targetsOpen) {
-    return (
-      <div data-testid="plan-panel" style={{ padding: "12px 20px", borderBottom: `2px solid ${C.ink}` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "6px 14px", flexWrap: "wrap" }}>
-          <div style={{ ...h2, fontSize: 15 }}>COMING UP</div>
-          <div style={{ ...note, flex: "1 1 160px" }}>Nothing planned yet — add an exam or deadline, or set a weekly goal.</div>
-          <div style={{ display: "flex", gap: 14 }}>
-            <button data-testid="deadline-add" style={linkBtn} onClick={() => setEditing("new")}>
-              + add a deadline
-            </button>
-            <button data-testid="targets-toggle" style={linkBtn} onClick={() => setTargetsOpen(true)}>
-              set weekly targets
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div data-testid="plan-panel" style={{ padding: "18px 20px", borderBottom: `2px solid ${C.ink}` }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-        <div style={h2}>COMING UP</div>
+    <section data-testid="plan-panel">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <h2 style={{ ...h2, margin: 0 }}>Goals</h2>
         {editing !== "new" && (
           <button data-testid="deadline-add" style={linkBtn} onClick={() => setEditing("new")}>
-            + add
+            Add a goal
           </button>
         )}
       </div>
 
       {plan.note && <NoteCard note={plan.note} onDismiss={() => change(clearNote)} />}
 
-      {/* ---------- deadlines ---------- */}
-      <div style={{ marginTop: 12 }}>
-        {editing === "new" && (
-          <DeadlineForm
-            subjects={subjects}
-            initial={{ title: "", subject: "", date: shiftKey(today, 7), kind: "deadline", time: "" }}
-            onSave={(d) => {
-              change((p) => addDeadline(p, d));
-              setEditing(null);
-            }}
-            onCancel={() => setEditing(null)}
-          />
-        )}
+      {editing === "new" && (
+        <DeadlineForm
+          subjects={subjects}
+          initial={{ title: "", subject: "", date: shiftKey(today, 7), kind: "deadline", time: "" }}
+          onSave={(d) => {
+            change((p) => addDeadline(p, d));
+            setEditing(null);
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+
+      {exams.length > 0 && (
+        <div data-testid="exams" style={{ marginTop: 18 }}>
+          <div style={{ ...label, marginBottom: 2 }}>Exams</div>
+          {exams.map((d) => (editing === d.id ? form(d) : <ExamRow key={d.id} d={d} subject={d.subject ? idx[d.subject] : null} onEdit={() => setEditing(d.id)} />))}
+        </div>
+      )}
+
+      <div style={{ marginTop: 22 }}>
+        {shown.length > 0 && <div style={{ ...label, marginBottom: 2 }}>To do</div>}
         {shown.map((d) =>
-          editing === d.id ? (
-            <DeadlineForm
-              key={d.id}
-              subjects={subjects}
-              initial={{ title: d.title, subject: d.subject || "", date: d.date, kind: d.kind, time: d.time || "" }}
-              onSave={(patch) => {
-                change((p) => updateDeadline(p, d.id, patch));
-                setEditing(null);
-              }}
-              onCancel={() => setEditing(null)}
-              onDelete={() => {
-                change((p) => removeDeadline(p, d.id));
-                setEditing(null);
-              }}
-            />
-          ) : (
-            <DeadlineRow
-              key={d.id}
-              d={d}
-              subject={d.subject ? idx[d.subject] : null}
-              onTick={() => tick(d)}
-              onEdit={() => setEditing(d.id)}
-              onDelete={() => change((p) => removeDeadline(p, d.id))}
-            />
-          )
+          editing === d.id ? form(d) : <DeadlineRow key={d.id} d={d} subject={d.subject ? idx[d.subject] : null} onTick={() => tick(d)} onEdit={() => setEditing(d.id)} />
         )}
-        {visible.length === 0 && editing !== "new" && (
-          <div style={{ ...note, padding: "4px 0" }}>
-            {plan.deadlines.length ? "Nothing due in the next three weeks." : "No deadlines yet."}{" "}
-            {!plan.deadlines.length && (
-              <button style={linkBtn} onClick={() => setEditing("new")}>
-                + add a deadline
-              </button>
-            )}
-          </div>
+        {visible.length === 0 && exams.length === 0 && editing !== "new" && (
+          <div style={note}>{plan.deadlines.length ? "Nothing due in the next three weeks." : "Add an exam or something you want to finish."}</div>
         )}
-        {(visible.length > MAX_ROWS || doneCount > 0 || later > 0) && (
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 6, ...note }}>
+        {(visible.length > MAX_ROWS || doneCount > 0) && (
+          <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 12 }}>
             {visible.length > MAX_ROWS && (
               <button style={linkBtn} onClick={() => setShowAll((v) => !v)}>
-                {showAll ? "show fewer" : `show all ${visible.length}`}
+                {showAll ? "Show fewer" : `Show all ${visible.length}`}
               </button>
             )}
             {doneCount > 0 && (
               <button style={{ ...linkBtn, color: C.inkSoft }} onClick={() => setShowDone((v) => !v)}>
-                {showDone ? "hide done" : `show done (${doneCount})`}
+                {showDone ? "Hide done" : `Show done (${doneCount})`}
               </button>
             )}
-            {later > 0 && <span>+{later} later</span>}
           </div>
         )}
       </div>
 
-      {/* ---------- weekly targets ---------- */}
-      <div style={{ marginTop: 18 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-          <div style={{ ...label, color: C.stamp }}>This week's targets</div>
-          <button data-testid="targets-toggle" aria-expanded={targetsOpen} style={linkBtn} onClick={() => setTargetsOpen((v) => !v)}>
-            {targetsOpen ? "done" : progress.length ? "set targets" : "set weekly targets"}
-          </button>
-        </div>
-        {!targetsOpen && progress.length === 0 && <div style={{ ...note, marginTop: 4 }}>No weekly targets. Set hours per subject to see your pace.</div>}
+      <div style={{ marginTop: 22 }}>
         {!targetsOpen && progress.map((r) => <TargetBar key={r.subject.id} r={r} />)}
         {targetsOpen && <TargetEditor subjects={subjects} targets={plan.targets} onSet={(id, h) => change((p) => setTarget(p, id, h))} />}
+        <button data-testid="targets-toggle" aria-expanded={targetsOpen} style={{ ...linkBtn, marginTop: 6 }} onClick={() => setTargetsOpen((v) => !v)}>
+          {targetsOpen ? "Done" : "Weekly hours per subject"}
+        </button>
       </div>
-    </div>
+    </section>
   );
 }
 
 /* ---------- pieces ---------- */
 
 function NoteCard({ note: n, onDismiss }) {
-  const when = n.at ? new Date(n.at) : null;
+  const [open, setOpen] = useState(false);
+  const clamp = open ? {} : { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" };
   return (
-    <div
-      data-testid="plan-note"
-      style={{
-        marginTop: 12,
-        border: `1.5px solid ${C.stamp}`,
-        outline: `1px solid ${C.stamp}`,
-        outlineOffset: 2,
-        background: C.card,
-        padding: "9px 30px 10px 12px",
-        position: "relative",
-      }}
-    >
-      <div style={{ ...label, color: C.stamp, fontSize: 10 }}>
-        note from {n.from || "Claude"}
-        {when && !Number.isNaN(when.getTime()) && <span style={{ letterSpacing: "0.06em", textTransform: "none" }}> · {when.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</span>}
+    <div data-testid="plan-note" style={{ marginTop: 12, fontSize: 14, lineHeight: 1.5 }}>
+      <div style={{ ...clamp, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{n.text}</div>
+      <div style={{ display: "flex", gap: 16, marginTop: 4 }}>
+        {n.text.length > 90 && (
+          <button style={linkBtn} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+            {open ? "Show less" : "Read the plan"}
+          </button>
+        )}
+        <button aria-label="Dismiss note" style={{ ...linkBtn, color: C.inkSoft }} onClick={onDismiss}>
+          Dismiss
+        </button>
       </div>
-      <div style={{ fontSize: 13, lineHeight: 1.5, marginTop: 3, color: C.ink, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{n.text}</div>
-      <button
-        aria-label="Dismiss note"
-        title="Dismiss note"
-        onClick={onDismiss}
-        style={{ position: "absolute", top: 4, right: 4, background: "none", border: "none", cursor: "pointer", color: C.stamp, fontSize: 16, lineHeight: 1, padding: 6 }}
-      >
-        ×
-      </button>
     </div>
   );
 }
 
-function DeadlineRow({ d, subject, onTick, onEdit, onDelete }) {
-  const color = subject?.color || C.rule;
-  const u = d.done ? C.inkSoft : urgency(d.daysLeft);
+const Dot = ({ color }) => <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 5, background: color, marginRight: 6 }} />;
+
+function ExamRow({ d, subject, onEdit }) {
+  const days = d.daysLeft === 0 ? "today" : d.daysLeft === 1 ? "tomorrow" : `${d.daysLeft} days`;
   return (
-    <div
-      data-testid="deadline-row"
-      data-done={d.done ? "true" : "false"}
-      style={{ display: "flex", alignItems: "stretch", gap: 10, borderBottom: `1px solid ${C.ruleFaint}`, padding: "7px 0", opacity: d.done ? 0.55 : 1 }}
-    >
-      <span style={{ width: 5, background: color, flexShrink: 0 }} />
+    <button data-testid="deadline-row" className="plain" title="Edit" onClick={onEdit} style={{ display: "flex", width: "100%", gap: 14, alignItems: "baseline", padding: "10px 0", borderBottom: `1px solid ${C.ruleFaint}`, textAlign: "left" }}>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>
+          {subject && <Dot color={subject.color} />}
+          {d.title.replace(/^\s*exam[\s:]+(?=\S)/i, "")}
+        </span>
+        <span style={{ ...note }}>
+          {fmtDay(d.date)}
+          {d.time ? `, ${d.time}` : ""}
+        </span>
+      </span>
+      <span style={{ fontSize: 20, fontWeight: 600, whiteSpace: "nowrap", color: d.daysLeft <= 7 ? C.red : C.ink }}>{days}</span>
+    </button>
+  );
+}
+
+function DeadlineRow({ d, subject, onTick, onEdit }) {
+  return (
+    <div data-testid="deadline-row" data-done={d.done ? "true" : "false"} style={{ display: "flex", gap: 12, alignItems: "flex-start", borderBottom: `1px solid ${C.ruleFaint}`, padding: "10px 0", opacity: d.done ? 0.55 : 1 }}>
       <button
         role="checkbox"
         aria-checked={d.done}
         aria-label={d.done ? `Mark "${d.title}" not done` : `Mark "${d.title}" done`}
         onClick={onTick}
-        style={{
-          width: 22,
-          height: 22,
-          flexShrink: 0,
-          alignSelf: "center",
-          border: `1.5px solid ${C.ink}`,
-          background: d.done ? C.ink : "transparent",
-          color: C.paper,
-          cursor: "pointer",
-          padding: 0,
-          fontSize: 13,
-          lineHeight: "19px",
-        }}
+        style={{ width: 22, height: 22, flexShrink: 0, border: `1.5px solid ${d.done ? C.forest : C.shadow}`, borderRadius: 6, background: d.done ? C.forest : "transparent", color: C.card, cursor: "pointer", padding: 0, fontSize: 14, lineHeight: 1 }}
       >
         {d.done ? "✓" : ""}
       </button>
-      <button onClick={onEdit} title="Edit" style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, color: C.ink }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textDecoration: d.done ? "line-through" : "none" }}>{d.title}</span>
-          {d.kind !== "deadline" && <span style={chip(d.kind === "exam" ? C.red : C.inkSoft)}>{d.kind}</span>}
-        </div>
-        <div style={{ fontSize: 11, marginTop: 2, color: C.inkSoft, display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <span>
-            {fmtDay(d.date)}
-            {d.time ? ` ${d.time}` : ""}
+      <button onClick={onEdit} title="Edit" className="plain" style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+        <span style={{ display: "block", fontSize: 15, lineHeight: 1.4, textDecoration: d.done ? "line-through" : "none", overflowWrap: "anywhere" }}>{d.title}</span>
+        <span style={{ ...note }}>
+          {subject && (
+            <>
+              <Dot color={subject.color} />
+              {subject.name},{" "}
+            </>
+          )}
+          <span style={{ color: !d.done && d.daysLeft <= 2 ? C.red : C.inkSoft }}>
+            {countdownLabel(d.daysLeft)}
+            {d.time ? ` at ${d.time}` : ""}
           </span>
-          <span style={{ color: u, fontWeight: d.daysLeft <= 7 && !d.done ? 700 : 400 }}>· {countdownLabel(d.daysLeft)}</span>
-          {subject && <span style={{ color: subject.color }}>· {subject.name}</span>}
-        </div>
-      </button>
-      <button
-        aria-label={`Delete "${d.title}"`}
-        title="Delete"
-        onClick={onDelete}
-        style={{ background: "none", border: "none", cursor: "pointer", color: C.inkSoft, fontSize: 17, padding: "0 4px", alignSelf: "center" }}
-      >
-        ×
+        </span>
       </button>
     </div>
   );
@@ -309,7 +244,7 @@ function DeadlineForm({ subjects, initial, onSave, onCancel, onDelete }) {
         save();
       }}
       onKeyDown={(e) => e.key === "Escape" && onCancel()}
-      style={{ border: `1.5px solid ${C.ink}`, background: C.card, padding: "10px 12px 12px", margin: "4px 0 8px" }}
+      style={{ border: `1px solid ${C.rule}`, background: C.card, padding: "10px 12px 12px", margin: "4px 0 8px" }}
     >
       <input
         data-testid="deadline-title"
@@ -317,15 +252,15 @@ function DeadlineForm({ subjects, initial, onSave, onCancel, onDelete }) {
         placeholder="What's due? e.g. Stats midterm"
         value={f.title}
         onChange={set("title")}
-        style={{ ...input, fontSize: 14 }}
+        style={{ ...input, fontSize: 15 }}
       />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: "8px 12px", marginTop: 8 }}>
         <label style={{ minWidth: 0 }}>
-          <div style={{ ...label, fontSize: 10 }}>Date</div>
+          <div style={{ ...label, fontSize: 12 }}>Date</div>
           <input data-testid="deadline-date" type="date" value={f.date} onChange={set("date")} style={{ ...input, minWidth: 0 }} />
         </label>
         <label style={{ minWidth: 0 }}>
-          <div style={{ ...label, fontSize: 10 }}>Subject</div>
+          <div style={{ ...label, fontSize: 12 }}>Subject</div>
           <select data-testid="deadline-subject" value={f.subject} onChange={set("subject")} style={sel}>
             <option value="">none</option>
             {choices.map((s) => (
@@ -336,7 +271,7 @@ function DeadlineForm({ subjects, initial, onSave, onCancel, onDelete }) {
           </select>
         </label>
       </div>
-      <div style={{ ...label, fontSize: 10, marginTop: 10 }}>Kind</div>
+      <div style={{ ...label, fontSize: 12, marginTop: 10 }}>Kind</div>
       <div role="radiogroup" aria-label="Kind" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
         {KINDS.map((k) => (
           <button
@@ -346,7 +281,7 @@ function DeadlineForm({ subjects, initial, onSave, onCancel, onDelete }) {
             aria-checked={f.kind === k}
             data-testid={`deadline-kind-${k}`}
             onClick={() => setF((x) => ({ ...x, kind: k }))}
-            style={{ ...btn(f.kind === k ? C.ink : "transparent", f.kind === k ? C.paper : C.ink), border: `1px solid ${C.ink}`, padding: "5px 10px", fontSize: 11 }}
+            style={{ ...btn(f.kind === k ? C.ink : "transparent", f.kind === k ? C.paper : C.ink), border: `1px solid ${C.rule}`, padding: "5px 10px", fontSize: 13 }}
           >
             {k}
           </button>
@@ -375,25 +310,25 @@ function TargetBar({ r }) {
   const hint = r.status === "behind" ? ` · ~${shortMin(r.perDayMin)}/day to make it` : "";
   return (
     <div data-testid={`target-${r.subject.id}`} data-status={r.status} style={{ padding: "6px 0" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, alignItems: "baseline" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14, alignItems: "baseline" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-          <span style={{ width: 10, height: 10, background: r.subject.color, flexShrink: 0 }} />
+          <span style={{ width: 9, height: 9, borderRadius: 5, background: r.subject.color, flexShrink: 0 }} />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.subject.name}</span>
         </span>
         <span style={{ whiteSpace: "nowrap", fontWeight: 600 }}>
-          {fmtMin(r.doneMin)}
+          {dur(r.doneMin)}
           <span style={{ fontWeight: 400, color: C.inkSoft }}> / {r.targetMin / 60}h</span>
         </span>
       </div>
       <div style={{ position: "relative", height: 9, background: C.paperDeep, marginTop: 4, border: `1px solid ${C.ruleFaint}` }}>
         <div className="bar" style={{ width: `${Math.min(100, (r.doneMin / max) * 100)}%`, height: "100%", background: r.subject.color }} />
-        {r.doneMin > r.targetMin && <div style={{ position: "absolute", top: -3, bottom: -3, left: `calc(${(r.targetMin / max) * 100}% - 1px)`, borderLeft: `2px solid ${C.ink}` }} />}
+        {r.doneMin > r.targetMin && <div style={{ position: "absolute", top: -3, bottom: -3, left: `calc(${(r.targetMin / max) * 100}% - 1px)`, borderLeft: `1px solid ${C.rule}` }} />}
         {r.status !== "done" && (
-          <div title="Where an even pace says you'd be by today" style={{ position: "absolute", top: -4, bottom: -4, left: `${(r.paceMin / max) * 100}%`, borderLeft: `2px dashed ${C.ink}` }} />
+          <div title="Where an even pace says you'd be by today" style={{ position: "absolute", top: -4, bottom: -4, left: `${(r.paceMin / max) * 100}%`, borderLeft: `1px dashed ${C.rule}` }} />
         )}
       </div>
-      <div style={{ fontSize: 11, marginTop: 3, color: C.inkSoft }}>
-        <span style={{ fontFamily: DISP, letterSpacing: "0.12em", textTransform: "uppercase", color, fontWeight: 600 }}>{word}</span>
+      <div style={{ fontSize: 13, marginTop: 3, color: C.inkSoft }}>
+        <span style={{ fontFamily: FONT, color, fontWeight: 600 }}>{word}</span>
         {r.status !== "done" && ` · ${shortMin(r.leftMin)} to go${hint}`}
       </div>
     </div>
@@ -405,10 +340,10 @@ function Stepper({ s, hours, onSet, small }) {
   const b = {
     width: sz,
     height: sz,
-    border: `1.5px solid ${C.ink}`,
+    border: `1px solid ${C.rule}`,
     background: "transparent",
     color: C.ink,
-    fontFamily: DISP,
+    fontFamily: FONT,
     fontSize: small ? 16 : 19,
     lineHeight: 1,
     cursor: "pointer",
@@ -424,7 +359,7 @@ function Stepper({ s, hours, onSet, small }) {
       </button>
       <span
         data-testid={`target-value-${s.id}`}
-        style={{ width: 46, textAlign: "center", fontFamily: DISP, fontSize: small ? 14 : 16, fontWeight: 600, color: hours ? C.ink : C.inkSoft, flexShrink: 0 }}
+        style={{ width: 46, textAlign: "center", fontFamily: FONT, fontSize: small ? 14 : 16, fontWeight: 600, color: hours ? C.ink : C.inkSoft, flexShrink: 0 }}
       >
         {hours ? `${hours} h` : "—"}
       </span>
@@ -448,7 +383,7 @@ function TargetEditor({ subjects, targets, onSet }) {
       ))}
       {other.length > 0 && (
         <>
-          <div style={{ ...label, fontSize: 10, marginTop: 12 }}>Other focus</div>
+          <div style={{ ...label, fontSize: 12, marginTop: 12 }}>Other work</div>
           {other.map((s) => (
             <Stepper key={s.id} s={s} hours={targets[s.id] || 0} onSet={onSet} small />
           ))}

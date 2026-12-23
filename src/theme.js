@@ -1,28 +1,28 @@
 // Colours are CSS variables (defined in index.css) so night mode is a single switch.
 const LIGHT = {
-  paper: "#E6ECE2",
-  paperDeep: "#DBE3D6",
-  card: "#EFF3EC",
-  rule: "#A9BCA6",
-  ruleFaint: "#C4D2C0",
-  ink: "#18241F",
-  inkSoft: "#5E6F65",
+  paper: "#F6F8F7",
+  paperDeep: "#E4E9E6",
+  card: "#FFFFFF",
+  rule: "#C6CFCA",
+  ruleFaint: "#E0E6E2",
+  ink: "#17201C",
+  inkSoft: "#5B6761",
   stamp: "#2B4A7A",
   red: "#A62B21",
-  gold: "#8A6D1F",
-  shadow: "#6E7F74",
-  ocean: "#C9D8DC",
+  gold: "#86660F",
+  shadow: "#7C8882",
+  ocean: "#D3E0E4",
   soil: "#CBB98F",
   forest: "#2F6B33",
 };
 const DARK = {
-  paper: "#141B18",
-  paperDeep: "#1C2521",
-  card: "#1A2320",
-  rule: "#3E4F47",
-  ruleFaint: "#2C3A34",
-  ink: "#E4EADF",
-  inkSoft: "#9DAEA4",
+  paper: "#121715",
+  paperDeep: "#26302C",
+  card: "#1A211E",
+  rule: "#3C4843",
+  ruleFaint: "#29332F",
+  ink: "#E9EEEB",
+  inkSoft: "#9BA8A1",
   stamp: "#8FB0E3",
   red: "#E58A7F",
   gold: "#D9B860",
@@ -31,8 +31,8 @@ const DARK = {
   soil: "#5C5137",
   forest: "#7CC283",
 };
-const FILL_LIGHT = ["#DBE3D6", "#B6CBA9", "#87AD79", "#54844B", "#2A5A2E"];
-const FILL_DARK = ["#1F2A25", "#2E4A33", "#3F6B45", "#5A9461", "#86C98C"];
+const FILL_LIGHT = ["#E4E9E6", "#B9D0BA", "#87AD79", "#54844B", "#2A5A2E"];
+const FILL_DARK = ["#26302C", "#2E4A33", "#3F6B45", "#5A9461", "#86C98C"];
 
 const kebab = (k) => k.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase());
 const vars = (pal, fill) =>
@@ -68,28 +68,26 @@ export function nightColor(hex) {
   return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
 }
 
-export const MONO = "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace";
-export const DISP = "'Oswald', 'Arial Narrow', Impact, sans-serif";
+export const FONT = "'Schibsted Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif";
 
-export const label = { fontFamily: DISP, fontSize: 11, letterSpacing: "0.18em", textTransform: "uppercase", color: C.inkSoft };
+
+export const label = { fontFamily: FONT, fontSize: 13, color: C.inkSoft };
 
 export const input = {
-  fontFamily: MONO,
-  fontSize: 13,
+  fontFamily: FONT,
+  fontSize: 15,
   background: "transparent",
   border: "none",
   borderBottom: `1px solid ${C.rule}`,
   color: C.ink,
-  padding: "6px 2px",
+  padding: "7px 2px",
   width: "100%",
-  outline: "none",
 };
 
 export const btn = (bg, fg) => ({
-  fontFamily: DISP,
-  fontSize: 12,
-  letterSpacing: "0.14em",
-  textTransform: "uppercase",
+  fontFamily: FONT,
+  fontSize: 14,
+  fontWeight: 600,
   background: bg,
   color: fg,
   border: "none",
@@ -97,18 +95,18 @@ export const btn = (bg, fg) => ({
   cursor: "pointer",
 });
 
-export const ghostBtn = (fg = C.stamp, border = C.rule) => ({ ...btn("transparent", fg), border: `1px solid ${border}` });
+export const ghostBtn = (fg = C.ink, border = C.rule) => ({ ...btn("transparent", fg), fontWeight: 500, border: `1px solid ${border}` });
 
 export const linkBtn = { ...label, background: "none", border: "none", cursor: "pointer", color: C.stamp, padding: 0 };
 
-export const h2 = { fontFamily: DISP, fontSize: 18, fontWeight: 600, letterSpacing: "0.1em" };
+export const h2 = { fontFamily: FONT, fontSize: 19, fontWeight: 600 };
 
-export const big = { fontFamily: DISP, fontSize: 20, fontWeight: 600 };
+export const big = { fontFamily: FONT, fontSize: 20, fontWeight: 600 };
 
-export const note = { fontSize: 11, color: C.inkSoft };
+export const note = { fontSize: 13, color: C.inkSoft };
 
-export const section = { padding: "22px 20px 8px" };
+export const section = { padding: "28px 20px 8px" };
 
-export const card = { border: `1.5px solid ${C.ink}`, background: C.card, padding: "14px 16px" };
+export const card = { border: `1px solid ${C.ruleFaint}`, borderRadius: 12, background: C.card, padding: "16px 18px" };
 
-export const toneColor = (tone) => (tone === "good" ? C.forest : tone === "bad" ? C.red : C.stamp);
+export const toneColor = (tone) => (tone === "good" ? C.forest : tone === "bad" ? C.red : C.inkSoft);

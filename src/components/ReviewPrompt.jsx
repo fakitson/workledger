@@ -1,5 +1,5 @@
 import React from "react";
-import { C, DISP, btn, label } from "../theme";
+import { C, FONT, btn, label } from "../theme";
 import { dayKey } from "../lib/dates";
 import { promptWeekKey, reviewStreak, shouldPromptDaily, shouldPromptWeekly } from "../lib/reviews";
 
@@ -19,7 +19,7 @@ export default function ReviewPrompt({ entries = [], subjects, settings = {}, go
     <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <div style={{ flex: "1 1 200px", minWidth: 0 }}>
         <div style={{ ...label, color }}>{kicker}</div>
-        <div style={{ fontFamily: DISP, fontSize: 17, fontWeight: 600, letterSpacing: "0.03em", marginTop: 2 }}>{text}</div>
+        <div style={{ fontFamily: FONT, fontSize: 17, fontWeight: 600, marginTop: 2 }}>{text}</div>
       </div>
       <button type="button" data-testid={testId} onClick={() => go(to)} style={{ ...btn(color, C.paper), padding: "9px 16px" }}>
         {cta}
@@ -30,7 +30,7 @@ export default function ReviewPrompt({ entries = [], subjects, settings = {}, go
   return (
     <div
       data-testid="review-prompt"
-      style={{ margin: "16px 20px 0", border: `1.5px solid ${C.ink}`, borderLeft: `8px solid ${C.stamp}`, background: C.card, padding: "12px 14px", display: "grid", gap: 12 }}
+      className="notice" style={{ display: "grid" }}
     >
       {daily &&
         row(

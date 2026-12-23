@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { C, DISP, btn, ghostBtn, input, label, linkBtn, note } from "../theme";
-import { fmtMin, isValidKey } from "../lib/dates";
+import { C, FONT, btn, ghostBtn, input, label, linkBtn, note } from "../theme";
+import { dur, isValidKey } from "../lib/dates";
 import { SubjectPicker } from "./Subjects";
 import { MOODS as REVIEW_MOODS } from "../lib/reviews";
 
@@ -11,7 +11,7 @@ export const MOODS = REVIEW_MOODS.map((m) => ({ ...m, face: m.emoji }));
   Everything else (note, proof, subject, minutes) hides behind "add details".
   Logging a past block shows the fields it needs up front.
 */
-export default function DraftForm({ draft, setDraft, onCommit, money, subjects }) {
+export default function DraftForm({ draft, setDraft, onCommit, subjects }) {
   const [err, setErr] = useState("");
   const [details, setDetails] = useState(!!draft.manual);
   const minutes = Math.round(Number(draft.minutes)) || 0;
@@ -55,11 +55,11 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
   }, []);
 
   return (
-    <div id="draft" style={{ padding: "18px 20px", borderBottom: `2px solid ${C.ink}`, background: C.paperDeep, borderLeft: `8px solid ${subj?.color || C.ink}` }}>
+    <div id="draft" className="page narrow">
       {draft.suspect && (
-        <div style={{ border: `1.5px solid ${C.red}`, padding: "10px 14px", marginBottom: 14, background: C.paper }}>
-          <div style={{ fontFamily: DISP, fontSize: 13, letterSpacing: "0.1em", color: C.red }}>UNDER 5 MINUTES — ACCIDENTAL START?</div>
-          <div style={{ fontSize: 12, color: C.inkSoft, marginTop: 4 }}>
+        <div style={{ border: `1px solid ${C.red}`, padding: "10px 14px", marginBottom: 14, background: C.paper }}>
+          <div style={{ fontFamily: FONT, fontSize: 14, color: C.red }}>Under 5 minutes. Accidental start?</div>
+          <div style={{ fontSize: 13, color: C.inkSoft, marginTop: 4 }}>
             This block is {draft.minutes} min. Scrap it, or keep it if it was real.
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
@@ -67,7 +67,7 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
               Scrap it
             </button>
             <button style={ghostBtn(C.ink)} onClick={() => setDraft({ ...draft, suspect: false })}>
-              It's real — keep it
+              It's real, keep it
             </button>
           </div>
         </div>
@@ -80,13 +80,13 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
                 {draft.manual ? "Log a past block" : "Block done"}
                 {draft.mode === "focus" && (
                   <span style={{ color: draft.mult === 1.5 ? C.gold : C.red, marginLeft: 10 }}>
-                    {draft.mult === 1.5 ? "SPRINT FINISHED · 1.5×" : "SPRINT GIVEN UP · 0.5×"}
+                    {draft.mult === 1.5 ? "Sprint finished" : "Sprint given up"}
                   </span>
                 )}
               </div>
               {!draft.manual && (
-                <div data-testid="draft-headline" style={{ fontFamily: DISP, fontSize: 24, fontWeight: 600, marginTop: 2 }}>
-                  {fmtMin(minutes)} of <span style={{ color: subj?.color }}>{subj?.name || "…"}</span>
+                <div data-testid="draft-headline" style={{ fontFamily: FONT, fontSize: 24, fontWeight: 600, marginTop: 2 }}>
+                  {dur(minutes)} of <span style={{ color: subj?.color }}>{subj?.name || "…"}</span>
                 </div>
               )}
             </div>
@@ -96,7 +96,7 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
           </div>
 
           <div style={{ marginTop: 14 }}>
-            <div style={label}>{details ? "How did it go? · optional" : "How did it go? Tap to save"}</div>
+            <div style={label}>{details ? "How did it go? (optional)" : "How did it go? Tap to save"}</div>
             <div role="group" aria-label="How did it go" style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
               {MOODS.map((m) => {
                 const on = draft.mood === m.v;
@@ -118,7 +118,7 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
                     }}
                   >
                     <div style={{ fontSize: 26, lineHeight: 1 }}>{m.face}</div>
-                    <div style={{ fontSize: 10, color: C.inkSoft, marginTop: 4 }}>{m.word}</div>
+                    <div style={{ fontSize: 12, color: C.inkSoft, marginTop: 4 }}>{m.word}</div>
                   </button>
                 );
               })}
@@ -131,7 +131,7 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
                 Save without rating
               </button>
               <button style={linkBtn} onClick={() => setDetails(true)}>
-                + add a note or change details
+                Add a note or change details
               </button>
             </div>
           ) : (
@@ -155,12 +155,12 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
                   <input style={input} type="number" min="1" value={draft.minutes} onChange={(e) => setDraft({ ...draft, minutes: e.target.value })} />
                 </div>
                 <div>
-                  <div style={label}>Topic · optional</div>
+                  <div style={label}>Topic (optional)</div>
                   <input style={input} value={draft.project} placeholder="e.g. Week 4 lecture" onChange={(e) => setDraft({ ...draft, project: e.target.value })} />
                 </div>
               </div>
               <div style={{ marginTop: 14 }}>
-                <div style={label}>Note · optional</div>
+                <div style={label}>Note (optional)</div>
                 <input
                   style={input}
                   value={draft.output}
@@ -169,18 +169,17 @@ export default function DraftForm({ draft, setDraft, onCommit, money, subjects }
                 />
               </div>
               <div style={{ marginTop: 14 }}>
-                <div style={label}>Proof · optional</div>
+                <div style={label}>Proof (optional)</div>
                 <input style={input} value={draft.evidence} placeholder="a link, or 'Notebook'" onChange={(e) => setDraft({ ...draft, evidence: e.target.value })} />
               </div>
               <div style={{ display: "flex", gap: 10, marginTop: 18, alignItems: "center", flexWrap: "wrap" }}>
                 <button style={btn(subj?.color || C.ink, C.paper)} onClick={() => save()}>
                   Save block
                 </button>
-                <span style={note}>Wallet +{money(minutes * (draft.mult || 1))}</span>
               </div>
             </>
           )}
-          {err && <div style={{ fontSize: 12, color: C.red, marginTop: 12 }}>{err}</div>}
+          {err && <div style={{ fontSize: 13, color: C.red, marginTop: 12 }}>{err}</div>}
         </>
       )}
     </div>
