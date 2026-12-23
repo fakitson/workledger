@@ -3,10 +3,8 @@
   Only subjects of kind "study" count. Breaks (plan.breaks) lower the target for
   the days they cover: a week's target is the sum of its day targets, where a
   normal day is weekly/7 and a break day is break.hours/7 (0 = excluded).
-  With plan.startDate set, days before it have no target and that first week's
-  hours are spread over the days that remain.
 */
-import { dayKey, daysBetween, dowMon, isValidKey, parseKey, shiftKey, weekStartKey } from "./dates";
+import { dayKey, daysBetween, dowMon, parseKey, shiftKey, weekStartKey } from "./dates";
 import { subjectIndex, subjectOf } from "./subjects";
 import { dayFraction } from "./insights";
 
@@ -21,19 +19,9 @@ export function breakOn(day, breaks) {
   return hit;
 }
 
-const plainDayTarget = (day, plan) => {
+export const dayTargetMin = (day, plan) => {
   const b = breakOn(day, plan?.breaks);
   return ((b ? b.hours : weeklyStudyOf(plan)) * 60) / 7;
-};
-
-export const dayTargetMin = (day, plan) => {
-  const start = plan?.startDate;
-  if (start && day < start) return 0;
-  const ws = start && weekStartKey(start);
-  if (!start || weekStartKey(day) !== ws) return plainDayTarget(day, plan);
-  let week = 0;
-  for (let i = 0; i < 7; i++) week += plainDayTarget(shiftKey(ws, i), plan);
-  return week / (7 - daysBetween(ws, start));
 };
 
 /** Study goal for a period from periodRange(): { target, expected } in minutes, or null when there is none. */
@@ -51,14 +39,7 @@ export function studyGoalFor(range, plan, now = new Date()) {
   return target > 0 ? { target, expected } : null;
 }
 
-/** First day that counts toward this year's total: 1 January, or the start date if that is later. */
-export const yearStartKey = (today, plan) => {
-  const jan1 = `${today.slice(0, 4)}-01-01`;
-  return plan?.startDate > jan1 ? plan.startDate : jan1;
-};
-
-/** Blocks on or after the start date. Blocks without a valid date stay, so they can be repaired. */
-export const sinceStart = (entries, startDate) => (startDate ? entries.filter((e) => !isValidKey(e.date) || e.date >= startDate) : entries);
+export const yearStartKey = (today) => `${today.slice(0, 4)}-01-01`;
 
 export const studyEntries = (entries, subjects) => {
   const idx = subjectIndex(subjects);
@@ -130,7 +111,7 @@ export function pastWeeks(entries, subjects, plan, today) {
     let weekday = 0,
       weekend = 0,
       target = 0,
-      hasBreak = ws < (plan?.startDate || ""); // the week of a fresh start is only partly counted
+      hasBreak = false;
     for (let i = 0; i < 7; i++) {
       const k = shiftKey(ws, i);
       const m = by[k] || 0;

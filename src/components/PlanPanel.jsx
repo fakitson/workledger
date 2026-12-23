@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, FONT, btn, ghostBtn, h2, input, label, linkBtn, note } from "../theme";
-import { fmtDay, dur, shiftKey, todayKey } from "../lib/dates";
+import { fmtDay, shiftKey, todayKey } from "../lib/dates";
 import { subjectIndex } from "../lib/subjects";
 import {
   KINDS,
@@ -10,8 +10,6 @@ import {
   isExam,
   planFrom,
   removeDeadline,
-  setTarget,
-  targetProgress,
   toggleDone,
   updateDeadline,
   upcoming,
@@ -19,25 +17,15 @@ import {
 } from "../lib/plan";
 
 /*
-  Goals on Today: a note from Claude, a countdown to each exam, what's due next,
-  and optional weekly hours per subject. Everything here is editable with taps; the same data
+  Goals on Today: a note from Claude, a countdown to each exam and what's due
+  next. Everything here is editable with taps; the same data
   can be written from outside (see src/lib/plan.js for the JSON contract).
 */
 
 const MAX_ROWS = 4;
 const HIDE_DONE_AFTER_MS = 2500;
 
-// "45m", "1h 10m"
-const shortMin = (m) => (Math.round(m) < 60 ? `${Math.round(m)}m` : dur(m).replace(" 00m", "h").replace("hh", "h"));
-
-const STATUS = {
-  done: ["done ✓", C.forest],
-  ahead: ["ahead", C.forest],
-  on: ["on pace", C.stamp],
-  behind: ["behind", C.red],
-};
-
-export default function PlanPanel({ entries, subjects, settings, updateSettings }) {
+export default function PlanPanel({ subjects, settings, updateSettings }) {
   const today = todayKey();
   const plan = useMemo(() => planFrom(settings, subjects), [settings, subjects]);
   const idx = useMemo(() => subjectIndex(subjects), [subjects]);
@@ -46,7 +34,6 @@ export default function PlanPanel({ entries, subjects, settings, updateSettings 
   const [showAll, setShowAll] = useState(false);
   const [showDone, setShowDone] = useState(false);
   const [editing, setEditing] = useState(null); // null | "new" | deadline id
-  const [targetsOpen, setTargetsOpen] = useState(false);
   const [lingering, setLingering] = useState({}); // ids just ticked done, still shown struck through
   const timers = useRef({});
   useEffect(() => () => Object.values(timers.current).forEach(clearTimeout), []);
@@ -59,8 +46,6 @@ export default function PlanPanel({ entries, subjects, settings, updateSettings 
   const visible = list.filter((d) => !d.done || showDone || lingering[d.id]);
   const shown = showAll ? visible : visible.slice(0, MAX_ROWS);
   const doneCount = list.filter((d) => d.done).length;
-
-  const progress = useMemo(() => targetProgress(entries, subjects, plan, today), [entries, subjects, plan, today]);
 
   const form = (d) => (
     <DeadlineForm
@@ -143,14 +128,6 @@ export default function PlanPanel({ entries, subjects, settings, updateSettings 
             )}
           </div>
         )}
-      </div>
-
-      <div style={{ marginTop: 22 }}>
-        {!targetsOpen && progress.map((r) => <TargetBar key={r.subject.id} r={r} />)}
-        {targetsOpen && <TargetEditor subjects={subjects} targets={plan.targets} onSet={(id, h) => change((p) => setTarget(p, id, h))} />}
-        <button data-testid="targets-toggle" aria-expanded={targetsOpen} style={{ ...linkBtn, marginTop: 6 }} onClick={() => setTargetsOpen((v) => !v)}>
-          {targetsOpen ? "Done" : "Weekly hours per subject"}
-        </button>
       </div>
     </section>
   );
@@ -301,95 +278,5 @@ function DeadlineForm({ subjects, initial, onSave, onCancel, onDelete }) {
         )}
       </div>
     </form>
-  );
-}
-
-function TargetBar({ r }) {
-  const max = Math.max(r.targetMin, r.doneMin) || 1;
-  const [word, color] = STATUS[r.status];
-  const hint = r.status === "behind" ? ` · ~${shortMin(r.perDayMin)}/day to make it` : "";
-  return (
-    <div data-testid={`target-${r.subject.id}`} data-status={r.status} style={{ padding: "6px 0" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 14, alignItems: "baseline" }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-          <span style={{ width: 9, height: 9, borderRadius: 5, background: r.subject.color, flexShrink: 0 }} />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.subject.name}</span>
-        </span>
-        <span style={{ whiteSpace: "nowrap", fontWeight: 600 }}>
-          {dur(r.doneMin)}
-          <span style={{ fontWeight: 400, color: C.inkSoft }}> / {r.targetMin / 60}h</span>
-        </span>
-      </div>
-      <div style={{ position: "relative", height: 9, background: C.paperDeep, marginTop: 4, border: `1px solid ${C.ruleFaint}` }}>
-        <div className="bar" style={{ width: `${Math.min(100, (r.doneMin / max) * 100)}%`, height: "100%", background: r.subject.color }} />
-        {r.doneMin > r.targetMin && <div style={{ position: "absolute", top: -3, bottom: -3, left: `calc(${(r.targetMin / max) * 100}% - 1px)`, borderLeft: `1px solid ${C.rule}` }} />}
-        {r.status !== "done" && (
-          <div title="Where an even pace says you'd be by today" style={{ position: "absolute", top: -4, bottom: -4, left: `${(r.paceMin / max) * 100}%`, borderLeft: `1px dashed ${C.rule}` }} />
-        )}
-      </div>
-      <div style={{ fontSize: 13, marginTop: 3, color: C.inkSoft }}>
-        <span style={{ fontFamily: FONT, color, fontWeight: 600 }}>{word}</span>
-        {r.status !== "done" && ` · ${shortMin(r.leftMin)} to go${hint}`}
-      </div>
-    </div>
-  );
-}
-
-function Stepper({ s, hours, onSet, small }) {
-  const sz = small ? 30 : 36;
-  const b = {
-    width: sz,
-    height: sz,
-    border: `1px solid ${C.rule}`,
-    background: "transparent",
-    color: C.ink,
-    fontFamily: FONT,
-    fontSize: small ? 16 : 19,
-    lineHeight: 1,
-    cursor: "pointer",
-    padding: 0,
-    flexShrink: 0,
-  };
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: small ? "4px 0" : "6px 0", borderBottom: `1px solid ${C.ruleFaint}` }}>
-      <span style={{ width: small ? 8 : 10, height: small ? 8 : 10, background: s.color, flexShrink: 0 }} />
-      <span style={{ flex: 1, minWidth: 0, fontSize: small ? 12 : 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: hours ? C.ink : C.inkSoft }}>{s.name}</span>
-      <button data-testid={`target-minus-${s.id}`} aria-label={`Less ${s.name}`} disabled={!hours} onClick={() => onSet(s.id, Math.max(0, hours - 0.5))} style={{ ...b, opacity: hours ? 1 : 0.35, cursor: hours ? "pointer" : "default" }}>
-        −
-      </button>
-      <span
-        data-testid={`target-value-${s.id}`}
-        style={{ width: 46, textAlign: "center", fontFamily: FONT, fontSize: small ? 14 : 16, fontWeight: 600, color: hours ? C.ink : C.inkSoft, flexShrink: 0 }}
-      >
-        {hours ? `${hours} h` : "—"}
-      </span>
-      <button data-testid={`target-plus-${s.id}`} aria-label={`More ${s.name}`} onClick={() => onSet(s.id, hours + 0.5)} style={b}>
-        +
-      </button>
-    </div>
-  );
-}
-
-function TargetEditor({ subjects, targets, onSet }) {
-  const shown = subjects.filter((s) => s.active || targets[s.id]);
-  const study = shown.filter((s) => s.kind === "study");
-  const other = shown.filter((s) => s.kind !== "study");
-  const total = Object.values(targets).reduce((a, b) => a + b, 0);
-  return (
-    <div data-testid="targets-editor" style={{ marginTop: 6 }}>
-      <div style={{ ...note, marginBottom: 4 }}>Hours per week (Mon–Sun). Tap − to 0 to drop a target.</div>
-      {study.map((s) => (
-        <Stepper key={s.id} s={s} hours={targets[s.id] || 0} onSet={onSet} />
-      ))}
-      {other.length > 0 && (
-        <>
-          <div style={{ ...label, fontSize: 12, marginTop: 12 }}>Other work</div>
-          {other.map((s) => (
-            <Stepper key={s.id} s={s} hours={targets[s.id] || 0} onSet={onSet} small />
-          ))}
-        </>
-      )}
-      <div style={{ ...note, marginTop: 8 }}>{total ? `${total} h a week in total — about ${shortMin((total * 60) / 7)} a day.` : "No targets set."}</div>
-    </div>
   );
 }

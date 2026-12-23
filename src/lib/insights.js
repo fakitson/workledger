@@ -31,8 +31,7 @@ export const firstEntryKey = (entries) =>
 
 /* ---------- periods ---------- */
 
-/** `from` (the start date) trims a period it falls in and stops browsing before it. */
-export function periodRange(kind, anchor, firstKey = null, from = null) {
+export function periodRange(kind, anchor, firstKey = null) {
   const today = todayKey();
   const a = parseKey(anchor);
   let start, end, label, prevAnchor = null, nextAnchor = null;
@@ -68,10 +67,6 @@ export function periodRange(kind, anchor, firstKey = null, from = null) {
     start = firstKey && firstKey < today ? firstKey : today;
     end = today;
     label = "All time";
-  }
-  if (from && start <= from) {
-    prevAnchor = null;
-    if (from <= end) start = from;
   }
   const days = daysBetween(start, end) + 1;
   const elapsedDays = today < start ? 0 : today > end ? days : daysBetween(start, today) + 1;
