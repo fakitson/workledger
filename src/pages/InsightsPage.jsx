@@ -32,7 +32,7 @@ export default function InsightsPage({ entries, settings, subjects, route, go, r
   const plan = useMemo(() => planFrom(settings, subjects), [settings, subjects]);
   const studied = useMemo(() => studyEntries(entries, subjects), [entries, subjects]);
   const firstKey = useMemo(() => firstEntryKey(entries), [entries]);
-  const range = useMemo(() => periodRange(kind, anchor, firstKey, plan.startDate), [kind, anchor, firstKey, plan.startDate]);
+  const range = useMemo(() => periodRange(kind, anchor, firstKey), [kind, anchor, firstKey]);
   const sum = useMemo(() => summarize(studied, range.start, range.end), [studied, range]);
   const subj = useMemo(() => subjectTotals(entries, subjects, range.start, range.end), [entries, subjects, range]);
   const prev = useMemo(() => comparePrev(studied, range), [studied, range]);
@@ -186,7 +186,7 @@ export default function InsightsPage({ entries, settings, subjects, route, go, r
 
       <NormalWeek entries={entries} subjects={subjects} settings={settings} />
 
-      <Heatmap entries={entries} subjects={subjects} startDate={plan.startDate} go={go} />
+      <Heatmap entries={entries} subjects={subjects} go={go} />
 
       {/* honest read */}
       <div style={{ padding: "16px 0 6px" }}>

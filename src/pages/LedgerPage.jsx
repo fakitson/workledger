@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, FONT, card, ghostBtn, h2, label, linkBtn, note } from "../theme";
 import { addDays, dayKey, fmtDay, fmtDayLong, dur, fmtMonthShort, hrs, isValidKey, mondayOf, parseKey } from "../lib/dates";
 import { isVerified, summarize } from "../lib/insights";
-import { planFrom } from "../lib/plan";
 import { buildBank } from "../lib/statement";
 import EntryList from "../components/EntryList";
 import { subjectIndex, subjectOf } from "../lib/subjects";
@@ -12,7 +11,6 @@ const level = (m) => (m === 0 ? 0 : m < 60 ? 1 : m < 150 ? 2 : m < 300 ? 3 : 4);
 
 export default function LedgerPage({ entries, subjects, settings, money, route, go, onSave, onDelete, onLogOn, onExport, backup }) {
   const idx = subjectIndex(subjects);
-  const startDate = planFrom(settings, subjects).startDate || null;
   const [openWeeks, setOpenWeeks] = useState({});
   const selDay = isValidKey(route.a) ? route.a : null;
   const detailRef = useRef(null);
@@ -26,10 +24,7 @@ export default function LedgerPage({ entries, subjects, settings, money, route, 
   const grid = useMemo(() => {
     const today = new Date();
     const end = addDays(mondayOf(today), 6);
-    // a recent fresh start begins the sheet; the weeks ahead wait to be filled
-    const past = addDays(end, -(WEEKS * 7) + 1);
-    const first = startDate ? mondayOf(parseKey(startDate)) : past;
-    const start = first > past ? first : past;
+    const start = addDays(end, -(WEEKS * 7) + 1);
     const weeks = [];
     for (let w = 0; w < WEEKS; w++) {
       const col = [];
@@ -44,7 +39,7 @@ export default function LedgerPage({ entries, subjects, settings, money, route, 
     }
     if (weeks.slice(1, 3).some((x) => x.month)) weeks[0].month = null; // no room for two labels
     return weeks;
-  }, [byDay, startDate]);
+  }, [byDay]);
 
   const bank = useMemo(() => buildBank(entries), [entries]);
   const undated = entries.filter((e) => !isValidKey(e.date));

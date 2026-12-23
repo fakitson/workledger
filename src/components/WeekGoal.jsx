@@ -2,8 +2,9 @@ import React, { useMemo, useState } from "react";
 import { C, FONT, label, linkBtn, note } from "../theme";
 import { periodRange } from "../lib/insights";
 import { dur, fmtDay, parseKey } from "../lib/dates";
-import { planFrom, withPlan } from "../lib/plan";
+import { isExam, planFrom, withPlan } from "../lib/plan";
 import { studyGoalFor, weekPace, yearStartKey } from "../lib/pace";
+import { subjectWeek } from "../lib/split";
 import { subjectTotals } from "../lib/subjects";
 import GoalEditor from "./GoalEditor";
 
@@ -23,7 +24,7 @@ const STATUS = {
   off: ["No goal this week", C.inkSoft],
 };
 
-export default function WeekGoal({ entries, subjects, settings, updateSettings, today, live = null, streak = 0, hidden = 0, tick, go }) {
+export default function WeekGoal({ entries, subjects, settings, updateSettings, today, live = null, streak = 0, tick, go }) {
   const plan = useMemo(() => planFrom(settings, subjects), [settings, subjects]);
   const [editing, setEditing] = useState(false);
   const change = (fn) => updateSettings((s) => withPlan(s, fn, subjects));
@@ -32,15 +33,18 @@ export default function WeekGoal({ entries, subjects, settings, updateSettings, 
   const w = useMemo(() => weekPace(entries, subjects, plan, today, liveStudy), [entries, subjects, plan, today, liveStudy, tick]);
   const totals = useMemo(() => {
     const upTo = (from) => subjectTotals(entries, subjects, from, today);
-    return { week: upTo(w.ws), month: upTo(today.slice(0, 8) + "01"), year: upTo(yearStartKey(today, plan)) };
+    return { week: upTo(w.ws), month: upTo(today.slice(0, 8) + "01"), year: upTo(yearStartKey(today)) };
   }, [entries, subjects, today, w.ws, plan]);
 
   // this week per subject, the running block included
-  const rows = subjects
+  const split = useMemo(() => subjectWeek(entries, subjects, plan, today, live), [entries, subjects, plan, today, live?.subject, live?.min]);
+  const study = split.filter((r) => r.doneMin > 0);
+  const planned = split.some((r) => r.targetMin > 0);
+  const byExam = plan.deadlines.some((d) => isExam(d) && !d.done && d.subject && d.date > today);
+  const other = subjects
+    .filter((s) => s.kind !== "study")
     .map((s) => ({ s, min: (totals.week.by[s.id]?.min || 0) + (live?.subject === s.id ? live.min : 0) }))
     .filter((r) => r.min > 0);
-  const study = rows.filter((r) => r.s.kind === "study");
-  const other = rows.filter((r) => r.s.kind !== "study");
 
   const [status, statusColor] = STATUS[w.status];
   const full = Math.max(w.target, w.done, 1);
@@ -48,8 +52,7 @@ export default function WeekGoal({ entries, subjects, settings, updateSettings, 
   const maxDay = Math.max(60, ...w.days.map((d) => d.done));
   const year = today.slice(0, 4);
   const month = parseKey(today).toLocaleDateString(undefined, { month: "long" });
-  const monthGoal = studyGoalFor(periodRange("month", today, null, plan.startDate), plan)?.target;
-  const midYearStart = plan.startDate && plan.startDate > `${year}-01-01`;
+  const monthGoal = studyGoalFor(periodRange("month", today), plan)?.target;
 
   return (
     <section data-testid="week-goal">
@@ -78,7 +81,7 @@ export default function WeekGoal({ entries, subjects, settings, updateSettings, 
       >
         <div style={{ display: "flex", height: "100%", borderRadius: 8, overflow: "hidden" }}>
           {study.map((r) => (
-            <div key={r.s.id} className="bar" title={`${r.s.name}: ${dur(r.min)}`} style={{ width: `${(r.min / full) * 100}%`, background: r.s.color }} />
+            <div key={r.subject.id} className="bar" title={`${r.subject.name}: ${dur(r.doneMin)}`} style={{ width: `${(r.doneMin / full) * 100}%`, background: r.subject.color }} />
           ))}
         </div>
         {w.status !== "done" && w.status !== "off" && (
@@ -93,14 +96,12 @@ export default function WeekGoal({ entries, subjects, settings, updateSettings, 
         </span>
       </div>
 
-      {study.length > 0 && (
-        <div data-testid="week-subjects" style={{ display: "flex", flexWrap: "wrap", gap: "6px 20px", marginTop: 14 }}>
-          {study.map((r) => (
-            <button key={r.s.id} data-testid={`subject-total-${r.s.id}`} className="plain" title={`Open ${r.s.name}`} onClick={() => go(`/subject/${r.s.id}`)} style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14 }}>
-              <span style={{ width: 10, height: 10, borderRadius: 5, background: r.s.color }} />
-              {r.s.name} <span style={{ color: C.inkSoft }}>{dur(r.min)}</span>
-            </button>
+      {split.length > 0 && (
+        <div data-testid="week-subjects" style={{ marginTop: 22 }}>
+          {split.map((r) => (
+            <SubjectRow key={r.subject.id} r={r} onClick={() => go(`/subject/${r.subject.id}`)} />
           ))}
+          {planned && <div style={{ ...note, marginTop: 8 }}>{byExam ? "Shared out for you, by exam date and hours still needed." : "Shared evenly between what you're studying."}</div>}
         </div>
       )}
       {other.length > 0 && (
@@ -109,7 +110,7 @@ export default function WeekGoal({ entries, subjects, settings, updateSettings, 
         </div>
       )}
 
-      {editing && <GoalEditor plan={plan} today={today} change={change} hidden={hidden} />}
+      {editing && <GoalEditor plan={plan} today={today} change={change} />}
 
       <div data-testid="week-days" style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 6, marginTop: 26 }}>
         {w.days.map((d) => (
@@ -140,7 +141,7 @@ export default function WeekGoal({ entries, subjects, settings, updateSettings, 
           onClick={() => go(`/insights/day/${today}`)}
         />
         <Total name={month} value={dur(totals.month.study + liveStudy)} sub={monthGoal ? `goal ${dur(monthGoal)}` : "this month"} onClick={() => go(`/insights/month/${today}`)} />
-        <Total name={year} value={dur(totals.year.study + liveStudy)} sub={midYearStart ? `since ${parseKey(plan.startDate).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : "this year"} onClick={() => go(`/insights/year/${today}`)} />
+        <Total name={year} value={dur(totals.year.study + liveStudy)} sub="this year" onClick={() => go(`/insights/year/${today}`)} />
       </div>
       {streak > 1 && (
         <div data-testid="streak-chip" style={{ ...label, marginTop: 12 }}>
@@ -157,6 +158,25 @@ function Total({ name, value, sub, onClick }) {
       <div style={{ fontSize: 14, color: C.inkSoft }}>{name}</div>
       <div style={{ fontSize: 24, fontWeight: 600, lineHeight: 1.3 }}>{value}</div>
       <div style={{ fontSize: 13, color: C.inkSoft }}>{sub}</div>
+    </button>
+  );
+}
+
+function SubjectRow({ r, onClick }) {
+  const { subject: s, targetMin, doneMin, status } = r;
+  return (
+    <button data-testid={`subject-total-${s.id}`} data-status={status} className="plain subject-row" title={`Open ${s.name}`} onClick={onClick}>
+      <span className="subject-row-name">
+        <span style={{ width: 10, height: 10, borderRadius: 5, background: s.color, flexShrink: 0 }} />
+        {s.name}
+      </span>
+      <span className="subject-row-bar" style={{ background: C.paperDeep }}>
+        <span className="bar" style={{ display: "block", height: "100%", borderRadius: 3, width: `${targetMin ? Math.min(100, (doneMin / targetMin) * 100) : 100}%`, background: s.color }} />
+      </span>
+      <span style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+        <b style={{ fontWeight: 600 }}>{dur(doneMin)}</b>
+        {targetMin > 0 && <span style={{ color: C.inkSoft }}> of {dur(targetMin)}</span>}
+      </span>
     </button>
   );
 }

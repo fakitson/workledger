@@ -24,7 +24,7 @@ import ReviewPage from "./pages/ReviewPage";
 import SubjectPage from "./pages/SubjectPage";
 import { crossed } from "./lib/milestones";
 import { planFrom, withPlan } from "./lib/plan";
-import { sinceStart, studyEntries, yearStartKey } from "./lib/pace";
+import { studyEntries, yearStartKey } from "./lib/pace";
 import GoalEditor from "./components/GoalEditor";
 
 const CURRENCIES = { EUR: "€", USD: "$", GBP: "£", BRL: "R$" };
@@ -276,8 +276,7 @@ export default function WorkLedger() {
   const today = todayKey();
   // Pages only see blocks since the start date. The full history stays in `entries` for saving, backups and the wallet.
   const plan = useMemo(() => planFrom(settings, subjects), [settings, subjects]);
-  const shown = useMemo(() => sinceStart(entries, plan.startDate), [entries, plan.startDate]);
-  const recs = useMemo(() => records(studyEntries(shown, subjects)), [shown, subjects, today]);
+  const recs = useMemo(() => records(studyEntries(entries, subjects)), [entries, subjects, today]);
   const walletMin = stats.payMin - world.length * PLOT_PRICE_MIN;
 
   /* ---------- sprint end: chime, buzz, notify; keep the screen on while a sprint runs ---------- */
@@ -319,7 +318,7 @@ export default function WorkLedger() {
   // recent topics per subject, newest first, for the topic suggestions
   const topics = useMemo(() => {
     const out = {};
-    [...shown]
+    [...entries]
       .sort((a, b) => b.date.localeCompare(a.date) || (b.startedAt || 0) - (a.startedAt || 0))
       .forEach((e) => {
         const t = e.project?.trim();
@@ -328,7 +327,7 @@ export default function WorkLedger() {
         if (list.length < 12 && !list.includes(t)) list.push(t);
       });
     return out;
-  }, [shown, subjIdx]);
+  }, [entries, subjIdx]);
 
   /* ---------- actions ---------- */
   const inCooldown = Date.now() < cooldownUntil;
@@ -426,12 +425,12 @@ export default function WorkLedger() {
     const before = draft;
     setDraft(null);
     const face = MOODS.find((m) => m.v === e.mood)?.face || "✓";
-    const yearStart = yearStartKey(today, plan);
-    const prevMin = shown.filter((x) => x.subject === e.subject && x.date >= yearStart).reduce((a, x) => a + (Number(x.minutes) || 0), 0);
+    const yearStart = yearStartKey(today);
+    const prevMin = entries.filter((x) => x.subject === e.subject && x.date >= yearStart).reduce((a, x) => a + (Number(x.minutes) || 0), 0);
     const stampHit = crossed(prevMin, prevMin + e.minutes);
     setToast({
       id: e.id,
-      text: stampHit ? `★ ${stampHit} of ${subjectName(e.subject)} reached! ${face}` : `Saved ${dur(e.minutes)} of ${subjectName(e.subject) || e.project} ${face}${plan.startDate && e.date < plan.startDate ? " (hidden, it's before your start date)" : ""}`,
+      text: stampHit ? `★ ${stampHit} of ${subjectName(e.subject)} reached! ${face}` : `Saved ${dur(e.minutes)} of ${subjectName(e.subject) || e.project} ${face}`,
       undo: () => {
         setEntries((list) => list.filter((x) => x.id !== e.id));
         setDraft(before);
@@ -461,7 +460,7 @@ export default function WorkLedger() {
     const raw = Object.fromEntries(rawSubjects.map((x) => [x.id, x.color]));
     setSettings((st) => ({ ...st, subjects: list.map((x) => (raw[x.id] ? { ...x, color: raw[x.id] } : x)) }));
   };
-  const pageProps = { entries: shown, hiddenCount: entries.length - shown.length, settings, subjects, updateSettings, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
+  const pageProps = { entries, settings, subjects, updateSettings, money, go, route, recs, onSave: updateEntry, onDelete: deleteEntry };
 
   return (
     <div style={{ background: C.paper, color: C.ink, fontFamily: FONT, minHeight: "100%", paddingBottom: 48 }}>
@@ -498,9 +497,9 @@ export default function WorkLedger() {
           <div style={{ marginBottom: 32, border: `1px solid ${C.ruleFaint}`, borderRadius: 14, background: C.card, padding: "14px 16px" }}>
             <AccountPanel account={account} onChanged={refreshAccount} />
             <div style={{ height: account?.configured ? 20 : 0 }} />
-            <SubjectSettings subjects={rawSubjects} entries={entries} shown={shown} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
+            <SubjectSettings subjects={rawSubjects} entries={entries} onChange={(list) => setSettings((st) => ({ ...st, subjects: list }))} />
             <div style={{ ...label, color: C.ink, fontWeight: 600, marginTop: 26 }}>Study goal</div>
-            <GoalEditor plan={plan} today={today} hidden={entries.length - shown.length} change={(fn) => setSettings((st) => withPlan(st, fn, subjects))} />
+            <GoalEditor plan={plan} today={today} change={(fn) => setSettings((st) => withPlan(st, fn, subjects))} />
             <div style={{ ...label, color: C.ink, fontWeight: 600, marginTop: 26 }}>You and your screen</div>
             <div style={{ display: "flex", gap: 16, marginTop: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
               <div style={{ flex: "1 1 160px" }}>

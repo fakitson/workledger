@@ -6,7 +6,7 @@ const WEEKS = 26;
 const LEVELS = [0, 0.25, 0.45, 0.7, 1];
 
 /* Half a year at a glance: one square per day, darker = more time. Tap a day to open it. */
-export default function Heatmap({ entries, subjects, startDate = null, go }) {
+export default function Heatmap({ entries, subjects, go }) {
   const [studyOnly, setStudyOnly] = useState(true);
   const today = todayKey();
   const { weeks, max, activeDays, total } = useMemo(() => {
@@ -16,9 +16,7 @@ export default function Heatmap({ entries, subjects, startDate = null, go }) {
       if (studyOnly && !study.has(e.subject)) return;
       per[e.date] = (per[e.date] || 0) + (Number(e.minutes) || 0);
     });
-    // a recent fresh start begins the sheet; the weeks ahead wait to be filled
-    const past = shiftKey(weekStartKey(today), -7 * (WEEKS - 1));
-    const start = startDate && weekStartKey(startDate) > past ? weekStartKey(startDate) : past;
+    const start = shiftKey(weekStartKey(today), -7 * (WEEKS - 1));
     const weeks = [];
     let max = 0,
       activeDays = 0,
@@ -27,7 +25,7 @@ export default function Heatmap({ entries, subjects, startDate = null, go }) {
       const days = [];
       for (let d = 0; d < 7; d++) {
         const k = shiftKey(start, w * 7 + d);
-        const min = k > today || k < startDate ? null : per[k] || 0;
+        const min = k > today ? null : per[k] || 0;
         if (min) {
           max = Math.max(max, min);
           activeDays++;
@@ -38,7 +36,7 @@ export default function Heatmap({ entries, subjects, startDate = null, go }) {
       weeks.push(days);
     }
     return { weeks, max, activeDays, total };
-  }, [entries, subjects, studyOnly, today, startDate]);
+  }, [entries, subjects, studyOnly, today]);
 
   // fixed steps so a cell means the same thing month to month: <30m, <1h30, <3h, more
   const level = (m) => (!m ? 0 : m < 30 ? 1 : m < 90 ? 2 : m < 180 ? 3 : 4);
@@ -47,7 +45,7 @@ export default function Heatmap({ entries, subjects, startDate = null, go }) {
   return (
     <div data-testid="heatmap" style={{ padding: "16px 0 6px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
-        <div style={{ ...h2, fontSize: 16 }}>{startDate && weeks[0][0].k === weekStartKey(startDate) ? "Six months from your start" : "Last 6 months"}</div>
+        <div style={{ ...h2, fontSize: 16 }}>Last 6 months</div>
         <button data-testid="heatmap-toggle" style={linkBtn} onClick={() => setStudyOnly((x) => !x)}>
           {studyOnly ? "Include other work" : "Study only"}
         </button>

@@ -15,8 +15,9 @@ A study tracker. You set hours of study a week, time your blocks, and Today show
 - **Ending a block** is one tap: pick a face (😩 → 🤩) and it's saved. Notes, proof and edits are optional, behind "add a note".
 - **Review** tab: a ~30-second all-taps daily review (mood, energy, MVP subject, tomorrow's #1) that ends with a day stamp, and "Week wrapped" at the end of the week. Today shows a prompt after 18:00 / from Friday evening.
 - **Study this week** on Today: hours done against the weekly goal (default 20 h, `plan.weeklyStudy`), what is left, whether you are on pace, and today's share (what was left this morning, split over the days left). Under it: totals for today, this month and this year; the year starts from zero every 1 January. Holidays (`plan.breaks`: `{label, from, to, hours}`; hours 0 = no goal) lower the goal for the days they cover. "Change goal" edits all of it.
+- **Hours per subject** are worked out, never set by hand (`src/lib/split.js`). The week's goal is shared by what each exam still needs: its `hours` (default 20) minus what was logged since `hoursFrom` (default four weeks before). Time after an earlier exam goes to the later ones first. Without exams, the goal is shared evenly between the subjects of the last four weeks. Shares hold still during a week and are worked out again every Monday.
 - **Your normal week** on Insights: average study per finished non-holiday week, weekdays vs weekends, and weeks on goal.
-- **Goals** on Today: a countdown to every exam (kind `exam`, or a title starting with "EXAM"), the next things to do, a short note, and optional weekly hours per subject.
+- **Goals** on Today: a countdown to every exam (kind `exam`, or a title starting with "EXAM"), the next things to do, and a short note.
 - **Onboarding**: a new ledger asks for your courses and other work; nothing personal is built in.
 - **Accounts**: every browser starts as an anonymous ledger. Settings → "Save this ledger to my email" ties it to an email (same data); on another device "sign in" emails a link and merges anything logged there into the account.
 
@@ -25,8 +26,7 @@ A study tracker. You set hours of study a week, time your blocks, and Today show
 `settings.plan` in the `ledger` row (see the comment at the top of `src/lib/plan.js`):
 
 ```json
-{ "deadlines": [{ "title": "Stats midterm", "subject": "statistics", "date": "2026-12-07", "kind": "exam" }],
-  "targets": { "statistics": 8 },
+{ "deadlines": [{ "title": "Stats midterm", "subject": "statistics", "date": "2026-12-07", "kind": "exam", "hours": 25, "hoursFrom": "2026-11-20" }],
   "note": { "text": "Two Sprint 90s on past papers this weekend.", "from": "Claude" },
   "updatedAt": "2026-12-02T12:00:00Z" }
 ```

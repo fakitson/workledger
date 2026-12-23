@@ -5,7 +5,8 @@ import FocusView from "../components/FocusView";
 import EntryList from "../components/EntryList";
 import PlanPanel from "../components/PlanPanel";
 import WeekGoal from "../components/WeekGoal";
-import { planFrom, suggestNext } from "../lib/plan";
+import { planFrom } from "../lib/plan";
+import { suggestNext } from "../lib/split";
 import Onboarding from "../components/Onboarding";
 import ReviewPrompt from "../components/ReviewPrompt";
 import { supabase } from "../supabaseClient";
@@ -14,9 +15,9 @@ import { subjectIndex, subjectOf, subjectTotals } from "../lib/subjects";
 
 /* Today: the week's study goal, the clock, today's blocks, and the goals beside them. */
 export default function TodayPage(p) {
-  const { entries, hiddenCount, settings, subjects, recs, running, elapsedSec, go, tick } = p;
+  const { entries, settings, subjects, recs, running, elapsedSec, go, tick } = p;
   const today = todayKey();
-  const empty = entries.length === 0 && !hiddenCount;
+  const empty = entries.length === 0;
 
   const todayBy = useMemo(() => {
     const t = subjectTotals(entries, subjects, today, today);
@@ -59,7 +60,6 @@ export default function TodayPage(p) {
             today={today}
             live={live}
             streak={recs.streak}
-            hidden={hiddenCount}
             tick={tick}
             go={go}
           />
@@ -69,7 +69,7 @@ export default function TodayPage(p) {
           <Clock {...p} todayBy={todayBy} />
         </div>
         <div className="today-goals">
-          <PlanPanel entries={entries} subjects={subjects} settings={settings} updateSettings={p.updateSettings} />
+          <PlanPanel subjects={subjects} settings={settings} updateSettings={p.updateSettings} />
         </div>
         <section className="today-blocks">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8, marginBottom: 6 }}>

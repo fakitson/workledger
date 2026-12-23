@@ -2,9 +2,10 @@ import React, { useMemo } from "react";
 import { C, FONT, card, h2, label, linkBtn, note } from "../theme";
 import { addDays, dayKey, fmtDay, dur, parseKey, shiftKey, todayKey, weekStartKey } from "../lib/dates";
 import { subjectIndex, subjectOf } from "../lib/subjects";
-import { countdownLabel, planFrom, targetProgress, upcoming } from "../lib/plan";
+import { countdownLabel, planFrom, upcoming } from "../lib/plan";
 import { milestonesFor } from "../lib/milestones";
 import { yearStartKey } from "../lib/pace";
+import { subjectWeek } from "../lib/split";
 import EntryList from "../components/EntryList";
 import { MOODS } from "../components/DraftForm";
 
@@ -19,7 +20,7 @@ export default function SubjectPage({ entries, subjects, settings, route, go, on
   const stats = useMemo(() => {
     const ws = weekStartKey(today);
     const ms = today.slice(0, 8) + "01";
-    const yearStart = yearStartKey(today, plan);
+    const yearStart = yearStartKey(today);
     let year = 0,
       week = 0,
       month = 0,
@@ -72,7 +73,7 @@ export default function SubjectPage({ entries, subjects, settings, route, go, on
       </div>
     );
 
-  const target = targetProgress(entries, subjects, plan, today).find((t) => t.subject.id === subj.id);
+  const target = subjectWeek(entries, subjects, plan, today).find((t) => t.subject.id === subj.id && t.targetMin > 0);
   const deadlines = upcoming(plan, today, 60).filter((d) => d.subject === subj.id);
   const ms = milestonesFor(stats.year);
   const maxW = Math.max(60, ...stats.weeks.map((w) => w.min));
@@ -104,13 +105,13 @@ export default function SubjectPage({ entries, subjects, settings, route, go, on
           {target && (
             <div style={{ marginBottom: deadlines.length ? 14 : 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <span style={label}>This week's target · {dur(target.targetMin)}</span>
+                <span style={label}>This week's share: {dur(target.targetMin)}</span>
                 <span style={{ fontSize: 13, color: target.status === "behind" ? C.red : C.forest }}>
-                  {dur(target.doneMin)} done · {target.status}
+                  {dur(target.doneMin)} done{target.status === "done" ? "" : target.status === "on" ? ", on pace" : `, ${target.status}`}
                 </span>
               </div>
               <div style={{ height: 10, background: C.paperDeep, marginTop: 6, position: "relative" }}>
-                <div className="bar" style={{ width: `${Math.min(100, target.pct)}%`, height: "100%", background: subj.color }} />
+                <div className="bar" style={{ width: `${Math.min(100, (target.doneMin / target.targetMin) * 100)}%`, height: "100%", background: subj.color }} />
               </div>
             </div>
           )}

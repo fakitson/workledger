@@ -671,23 +671,55 @@ test("daily review: four taps file the day", async ({ page }) => {
   expect(r.tomorrow).toBe("data-analytics");
 });
 
-test("plan: weekly targets and a deadline show on Today", async ({ page }) => {
+test("plan: the note and an exam show on Today", async ({ page }) => {
   const soon = dayKey(addDays(new Date(), 3));
-  await seed(
-    page,
-    baseState([entry({ project: "Week 4 stats videos", minutes: 60 })], {
-      plan: { deadlines: [{ title: "Stats midterm", subject: "statistics", date: soon, kind: "exam" }], targets: { statistics: 6 }, note: { text: "Two sprints on past papers." } },
-    })
-  );
+  await seed(page, baseState([entry({ minutes: 60 })], { plan: { deadlines: [{ title: "Stats midterm", subject: "statistics", date: soon, kind: "exam" }], note: { text: "Two sprints on past papers." } } }));
   await page.goto("/");
   await expect(page.getByTestId("plan-note")).toContainText("Two sprints on past papers.");
-  await expect(page.getByTestId("deadline-row")).toContainText("Stats midterm");
-  await expect(page.getByTestId("target-statistics")).toContainText("1h");
-  await page.getByTestId("targets-toggle").click();
-  await page.getByTestId("target-plus-data-analytics").click();
-  await page.getByTestId("target-plus-data-analytics").click();
-  const t = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)).settings.plan.targets, KEY);
-  expect(t["data-analytics"]).toBe(1);
+  await expect(page.getByTestId("exams")).toContainText("Stats midterm");
+});
+
+const EXAMS = [
+  { id: "x-da", title: "EXAM Data Analytics", kind: "other", subject: "data-analytics", date: "2027-01-18", hours: 25, hoursFrom: "2026-12-23" },
+  { id: "x-ob", title: "EXAM OB", kind: "other", subject: "org-behaviour", date: "2027-01-19", hours: 15, hoursFrom: "2026-12-23" },
+  { id: "x-st", title: "EXAM Statistics", kind: "other", subject: "statistics", date: "2027-01-29", hours: 50, hoursFrom: "2026-12-23" },
+];
+const share = async (page, id) => {
+  const m = / of (?:(\d+)h)? ?(?:(\d+)m)?/.exec(await page.getByTestId("week-goal").getByTestId(`subject-total-${id}`).innerText());
+  return Number(m[1] || 0) * 60 + Number(m[2] || 0);
+};
+
+test("the week is shared between subjects by exam, with nothing to set", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 23, 18));
+  // an old hand-set target changes nothing
+  await seed(page, baseState([entry({ date: "2026-12-23", minutes: 88, subject: "data-analytics" })], { plan: { deadlines: EXAMS, targets: { "org-behaviour": 9 } } }));
+  await page.goto("/");
+  const [da, ob, st] = [await share(page, "data-analytics"), await share(page, "org-behaviour"), await share(page, "statistics")];
+  expect(da + ob + st).toBe(20 * 60);
+  expect(da).toBeGreaterThan(st);
+  expect(st).toBeGreaterThan(ob);
+  await expect(page.getByTestId("subject-total-data-analytics").first()).toContainText("1h 28m of");
+  await expect(page.locator('[data-testid^="target-"], [data-testid="targets-toggle"]')).toHaveCount(0);
+});
+
+test("logged hours lower a subject's share the next week, and a passed exam drops out", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 29, 18));
+  const plan = { deadlines: EXAMS };
+  await seed(page, baseState([entry({ date: "2026-12-24", minutes: 20 * 60, subject: "data-analytics" })], { plan }));
+  await page.goto("/");
+  expect(await share(page, "data-analytics")).toBeLessThan(await share(page, "org-behaviour"));
+  await page.clock.setFixedTime(new Date(2027, 0, 25, 10));
+  await page.reload();
+  await expect(page.getByTestId("week-subjects").getByRole("button")).toHaveCount(1);
+  await expect(page.getByTestId("week-subjects")).toContainText("Statistics");
+});
+
+test("without exams the week is shared evenly between recent study subjects", async ({ page }) => {
+  await seed(page, baseState([entry({ minutes: 30 }), entry({ minutes: 30, subject: "data-analytics" }), entry({ minutes: 30, subject: "kickoff" })]));
+  await page.goto("/");
+  expect(await share(page, "statistics")).toBe(600);
+  expect(await share(page, "data-analytics")).toBe(600);
+  await expect(page.getByTestId("week-subjects").getByRole("button")).toHaveCount(2);
 });
 
 test("one-tap save shows a toast that can undo it", async ({ page }) => {

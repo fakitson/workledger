@@ -6,11 +6,11 @@ import { newSubject, subjectTotals } from "../lib/subjects";
 /* Add, rename, archive subjects, and switch them between study and other focus. */
 const arrow = { background: "none", border: "none", padding: "0 4px", fontSize: 11, lineHeight: 1.2, color: C.inkSoft, cursor: "pointer" };
 
-export default function SubjectSettings({ subjects, entries, shown = entries, onChange }) {
+export default function SubjectSettings({ subjects, entries, onChange }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("study");
   const totals = useMemo(() => subjectTotals(entries, subjects).by, [entries, subjects]);
-  const visible = useMemo(() => subjectTotals(shown, subjects).by, [shown, subjects]);
+  const visible = useMemo(() => subjectTotals(entries, subjects).by, [entries, subjects]);
 
   const patch = (id, p) => onChange(subjects.map((s) => (s.id === id ? { ...s, ...p } : s)));
   // swap with the neighbouring subject of the same kind (order = picker order and 1–9 keys)

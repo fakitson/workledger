@@ -276,3 +276,25 @@ button {
     font-size: 11px !important;
   }
 }
+
+/* Today: one subject's share of the week */
+.subject-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(40px, 1fr) 128px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 7px 0;
+  font-size: 15px;
+  text-align: left;
+}
+.subject-row-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.subject-row-bar {
+  height: 6px;
+  border-radius: 3px;
+}
